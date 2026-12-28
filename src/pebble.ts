@@ -1,6 +1,8 @@
 import { listenToThePage } from "pebble/src/events-of-the-page";
 import { framesOfAPage } from "pebble/src/frames";
 import { Layer } from "pebble/src/layer";
+import { pickedPart } from "pebble/src/part-of-a-page";
+import { Sending } from "pebble/src/sending";
 
 function partWithTheFocus() {
   const focused = document.activeElement;
@@ -10,6 +12,7 @@ function partWithTheFocus() {
 
 export class Pebble {
   readonly #layer = new Layer();
+  readonly #sending = new Sending(this.#layer.tooltip);
   readonly #listening = new AbortController();
   readonly #whenOff: () => void;
   #pointed = partWithTheFocus();
@@ -25,6 +28,7 @@ export class Pebble {
         point: (part) => this.#point(part),
         pick: () => this.#pick(),
         goBack: () => this.#goBack(),
+        changeTheWords: () => this.#sending.changeTheWords(),
       },
       this.#listening.signal,
     );
@@ -33,6 +37,7 @@ export class Pebble {
 
   turnOff() {
     this.#endThePick();
+    this.#sending.turnOff();
     cancelAnimationFrame(this.#nextDrawing);
     this.#listening.abort();
     this.#layer.element.remove();
@@ -49,9 +54,12 @@ export class Pebble {
     if (this.#pointed === undefined) return false;
     if (this.#picked === undefined)
       this.#focusedBefore = document.activeElement;
-    this.#picked = this.#pointed;
+    if (this.#picked !== this.#pointed) {
+      this.#picked = this.#pointed;
+      this.#sending.openAt(pickedPart(this.#picked, this.#layer.element));
+    }
     this.#layer.standAboveThePage(this.#picked);
-    this.#layer.tooltip.open();
+    this.#layer.tooltip.focus();
     return true;
   }
 
@@ -69,7 +77,7 @@ export class Pebble {
       this.#focusedBefore instanceof SVGElement
     )
       this.#focusedBefore.focus({ preventScroll: true });
-    this.#layer.tooltip.close();
+    this.#sending.close();
     this.#pointed = pointed;
   }
 
@@ -80,6 +88,7 @@ export class Pebble {
       if (this.#picked !== undefined) this.#layer.tooltip.focus();
     }
     this.#layer.draw(this.#pointed, this.#picked);
+    this.#layer.hint(this.#picked === undefined ? this.#sending.hint : "");
     this.#nextDrawing = requestAnimationFrame(this.#draw);
   };
 }

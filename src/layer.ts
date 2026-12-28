@@ -1,9 +1,10 @@
 import { hasASize, insideOf, placeOfTheTooltip } from "pebble/src/boxes";
 import type { Box } from "pebble/src/boxes";
 import { framesOfAPage } from "pebble/src/frames";
+import { sheetOf } from "pebble/src/sheets";
 import { Tooltip } from "pebble/src/tooltip";
-import { words } from "pebble/src/words";
 
+import controls from "pebble/src/controls.css";
 import look from "pebble/src/look.css";
 
 function partOfTheLayer(className: string) {
@@ -39,9 +40,7 @@ export class Layer {
   readonly #hint = partOfTheLayer("hint");
 
   constructor() {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(look);
-    this.#root.adoptedStyleSheets = [sheet];
+    this.#root.adoptedStyleSheets = [controls, look].map(sheetOf);
     this.#hint.role = "status";
     this.#root.append(
       this.#covers,
@@ -82,14 +81,12 @@ export class Layer {
       part && insideOf(window, part.getBoundingClientRect());
     putAt(this.#pointed, boxOfTheOutline(pointed));
     putAt(this.#picked, boxOfTheOutline(picked));
-    this.#drawTheHint(picked === undefined);
     this.#coverTheFrames();
     if (picked !== undefined) this.#putTheTooltipAt(picked);
   }
 
-  #drawTheHint(isShown: boolean) {
-    this.#hint.hidden = !isShown;
-    const text = isShown ? words.hint : "";
+  hint(text: string) {
+    this.#hint.hidden = text === "";
     if (this.#hint.textContent !== text) this.#hint.textContent = text;
   }
 

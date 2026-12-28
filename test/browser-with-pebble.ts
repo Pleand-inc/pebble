@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { OutgoingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { browserOfTheTests } from "pebble/scripts/browser-of-the-tests";
 import { buildTheExtension } from "pebble/scripts/build-the-extension";
 import puppeteer, { TargetType } from "puppeteer-core";
 import type { Browser, Extension } from "puppeteer-core";
+import { z } from "zod";
 
 export const repository = join(import.meta.dirname, "..");
 
@@ -20,7 +21,8 @@ function servePages() {
     { html: string; headers: OutgoingHttpHeaders }
   >();
   const server = createServer(({ url = "/" }, response) => {
-    const page = pages.get(url);
+    const [path = "/"] = url.split("?");
+    const page = pages.get(path);
     response
       .writeHead(page === undefined ? 404 : 200, {
         "content-type": "text/html; charset=utf-8",
@@ -45,7 +47,60 @@ async function untilTheActionIsHeard(browser: Browser, { id }: Extension) {
   });
 }
 
-export async function startABrowserWithPebble() {
+export async function loadPebble(folder: string, profile: string) {
+  const browser = await puppeteer.launch({
+    executablePath: computeExecutablePath(browserOfTheTests),
+    pipe: true,
+    userDataDir: profile,
+    enableExtensions: [folder],
+    defaultViewport: windowOfTheTests,
+    args: ["--no-first-run", "--no-default-browser-check"],
+  });
+  const extension = [...(await browser.extensions()).values()].find(
+    ({ name }) => name === "pebble",
+  );
+  if (extension === undefined) {
+    await browser.close();
+    throw new Error("Chrome did not load pebble");
+  }
+  return { browser, extension };
+}
+
+const hostsOfTheServers = [
+  "https://*/*",
+  "http://localhost/*",
+  "http://127.0.0.1/*",
+];
+
+export async function inTheSettingsOfChrome(browser: Browser, calls: string[]) {
+  const page = await browser.newPage();
+  await page.goto("chrome://extensions");
+  for (const call of calls) await page.evaluate(call);
+  await page.close();
+}
+
+function holdInTheManifest(folder: string, hosts: string[]) {
+  const file = join(folder, "manifest.json");
+  const manifest = z
+    .looseObject({})
+    .parse(JSON.parse(readFileSync(file, "utf8")));
+  writeFileSync(file, JSON.stringify({ ...manifest, host_permissions: hosts }));
+}
+
+export function letChromeGrantWithoutAQuestion(
+  browser: Browser,
+  { id }: Extension,
+) {
+  return inTheSettingsOfChrome(
+    browser,
+    hostsOfTheServers.map(
+      (host) =>
+        `chrome.developerPrivate.addHostPermission("${id}", "${host}")` as const,
+    ),
+  );
+}
+
+export async function startABrowserWithPebble(hostsOfTheManifest?: string[]) {
   await using starting = new AsyncDisposableStack();
   const temporary = mkdtempSync(join(tmpdir(), "pebble-"));
   starting.defer(() => {
@@ -53,6 +108,8 @@ export async function startABrowserWithPebble() {
   });
   const folder = join(temporary, "extension");
   await buildTheExtension(repository, folder);
+  if (hostsOfTheManifest !== undefined)
+    holdInTheManifest(folder, hostsOfTheManifest);
 
   const { pages, server } = servePages();
   starting.defer(() => {
@@ -67,20 +124,14 @@ export async function startABrowserWithPebble() {
     throw new Error("the server of the tests has no port");
   const { port } = address;
 
-  const browser = await puppeteer.launch({
-    executablePath: computeExecutablePath(browserOfTheTests),
-    pipe: true,
-    userDataDir: join(temporary, "profile"),
-    enableExtensions: [folder],
-    defaultViewport: windowOfTheTests,
-    args: ["--no-first-run", "--no-default-browser-check"],
-  });
-  starting.defer(() => browser.close());
-  const extension = [...(await browser.extensions()).values()].find(
-    ({ name }) => name === "pebble",
+  const { browser, extension } = await loadPebble(
+    folder,
+    join(temporary, "profile"),
   );
-  if (extension === undefined) throw new Error("Chrome did not load pebble");
+  starting.defer(() => browser.close());
   await untilTheActionIsHeard(browser, extension);
+  if (hostsOfTheManifest === undefined)
+    await letChromeGrantWithoutAQuestion(browser, extension);
 
   const serve = (html: string, headers: OutgoingHttpHeaders = {}) => {
     const path = `/${pages.size}` as const;
@@ -94,8 +145,8 @@ export async function startABrowserWithPebble() {
     extension,
     addressOf: (html: string, headers?: OutgoingHttpHeaders) =>
       `http://127.0.0.1:${port}${serve(html, headers)}` as const,
-    addressAtAnotherSiteOf: (html: string) =>
-      `http://localhost:${port}${serve(html)}` as const,
+    addressAtAnotherSiteOf: (html: string, headers?: OutgoingHttpHeaders) =>
+      `http://localhost:${port}${serve(html, headers)}` as const,
     async open(html: string, headers?: OutgoingHttpHeaders) {
       const page = await browser.newPage();
       await page.goto(this.addressOf(html, headers));

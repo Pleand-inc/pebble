@@ -17,7 +17,7 @@ import { after, test } from "node:test";
 import { computeExecutablePath } from "@puppeteer/browsers";
 import { browserOfTheTests } from "pebble/scripts/browser-of-the-tests";
 import { buildTheExtension } from "pebble/scripts/build-the-extension";
-import { repository } from "pebble/test/browser-with-pebble";
+import { loadPebble, repository } from "pebble/test/browser-with-pebble";
 import puppeteer from "puppeteer-core";
 import { z } from "zod";
 
@@ -82,6 +82,17 @@ test("package: The built folder in a browser", async () => {
   }
 });
 
+test("package: The id of the loaded extension", async () => {
+  const folder = join(temporary, "id");
+  await buildTheExtension(repository, folder);
+  const { browser, extension } = await loadPebble(
+    folder,
+    join(temporary, "profile-of-the-id"),
+  );
+  await browser.close();
+  assert.equal(extension.id, "ghokpeoahgbjhdfhkehgmcejhlfcobbi");
+});
+
 test("package: An import that is not there", async () => {
   const copy = copyOfTheRepository("import");
   const script = join(copy, "src", "background.ts");
@@ -101,16 +112,28 @@ test("package: The manifest of the built folder", async () => {
   const manifest = z
     .record(z.string(), z.unknown())
     .parse(JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8")));
-  assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
+  assert.deepEqual(manifest.permissions, ["activeTab", "scripting", "storage"]);
+  assert.deepEqual(manifest.optional_host_permissions, [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+  ]);
   assert.deepEqual(manifest.action, { default_title: "pebble" });
   assert.deepEqual(manifest.background, { service_worker: "background.js" });
+  assert.deepEqual(manifest.options_ui, {
+    page: "options.html",
+    open_in_tab: true,
+  });
   assert.deepEqual(Object.keys(manifest).toSorted(), [
     "action",
     "background",
     "description",
+    "key",
     "manifest_version",
     "minimum_chrome_version",
     "name",
+    "optional_host_permissions",
+    "options_ui",
     "permissions",
     "version",
   ]);

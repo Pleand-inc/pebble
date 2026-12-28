@@ -1,0 +1,144 @@
+import { createServer } from "node:http";
+import type { IncomingHttpHeaders, ServerResponse } from "node:http";
+import { text } from "node:stream/consumers";
+
+import { z } from "zod";
+
+type Moment = ReturnType<typeof performance.now>;
+
+export interface Received {
+  method: string | undefined;
+  path: string;
+  headers: IncomingHttpHeaders;
+  body: unknown;
+  at: Moment;
+  answeredAt?: Moment;
+}
+
+export type Reply = (
+  response: ServerResponse,
+  received: Received,
+) => void | Promise<void>;
+
+export function answering(body: unknown, status = 200) {
+  return ((response) => {
+    response
+      .writeHead(status, { "content-type": "application/json" })
+      .end(JSON.stringify(body));
+  }) satisfies Reply;
+}
+
+export const working = answering({ kind: "working" });
+
+export const silent = (() => undefined) satisfies Reply;
+
+export const dropping = ((response) => {
+  response.destroy();
+}) satisfies Reply;
+
+export function writing(body: string) {
+  return ((response) => {
+    response.writeHead(200, { "content-type": "text/html" }).end(body);
+  }) satisfies Reply;
+}
+
+export function sendingOnTo(address: string) {
+  return ((response) => {
+    response.writeHead(307, { location: address }).end();
+  }) satisfies Reply;
+}
+
+export function heldBack() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return {
+    letGo: resolve,
+    until: (reply: Reply) =>
+      (async (response, received) => {
+        await promise;
+        await reply(response, received);
+      }) satisfies Reply,
+  };
+}
+
+const sent = z.object({
+  id: z.string(),
+  page: z.string(),
+  part: z.object({
+    tag: z.string(),
+    attributes: z.record(z.string(), z.string()),
+    path: z.array(z.string()),
+    text: z.string(),
+    html: z.string(),
+  }),
+  words: z.string(),
+});
+
+const pathOfTheProtocol = "/pebble";
+const pathOfTheRequests = "/pebble/v1/requests";
+
+export async function startAServer() {
+  const received = new Array<Received>();
+  const visited = new Array<string>();
+  let replies = new Array<Reply>();
+
+  const server = createServer(async (request, response) => {
+    const { method, url: path = "/", headers } = request;
+    const at = performance.now();
+    const body = await text(request);
+    response.setHeader("connection", "close");
+    if (!path.startsWith(pathOfTheProtocol)) {
+      visited.push(path);
+      if (method === "POST")
+        response.setHeader("set-cookie", `${cookie}; HttpOnly; SameSite=Lax`);
+      response
+        .writeHead(200, { "content-type": "text/html" })
+        .end('<form method="post"><button>sign in</button></form>');
+      return;
+    }
+    const each = {
+      method,
+      path,
+      headers,
+      body: JSON.parse(body === "" ? "null" : body),
+      at,
+    } satisfies Received;
+    const kept = received[received.push(each) - 1];
+    response.on("finish", () => {
+      if (kept !== undefined) kept.answeredAt = performance.now();
+    });
+    const [reply = silent, ...others] = replies;
+    if (others.length > 0) replies = others;
+    await reply(response, each);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new Error("the server for pebble has no port");
+  const cookie = `person-${address.port}=one` as const;
+
+  return {
+    address: `http://127.0.0.1:${address.port}` as const,
+    received,
+    visited,
+    cookie,
+    answers(...next: Reply[]) {
+      replies = next;
+    },
+    sendings: () =>
+      received
+        .filter(({ path }) => path === pathOfTheRequests)
+        .map(({ body }) => sent.parse(body)),
+    questions: () => received.filter(({ path }) => path !== pathOfTheRequests),
+    close() {
+      server.closeAllConnections();
+      server.close();
+    },
+    [Symbol.dispose]() {
+      this.close();
+    },
+  };
+}
+
+export type ServerForPebble = Awaited<ReturnType<typeof startAServer>>;

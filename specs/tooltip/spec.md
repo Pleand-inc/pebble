@@ -8,7 +8,7 @@ At the picked part stands a tooltip, in which the person writes what to change i
 
 ### Requirement: One tooltip stands at the picked part
 
-When a part is picked while none was, one tooltip SHALL be shown with a field named `이 부분을 어떻게 바꿀까요?` and a button `보내기`, the field SHALL be empty and have the focus, and the outline of the picked part SHALL look different from that of the part under the pointer.
+When a part is picked while none was, one tooltip SHALL be shown with a field named `이 부분을 어떻게 바꿀까요?` and a button `보내기`, the field SHALL be empty and have the focus, and the outline of the picked part SHALL look different from that of the part under the pointer. A request of this tab whose end the person has not seen is the one exception: the tooltip then shows how that request stands.
 
 #### Scenario: A part is picked
 
@@ -229,7 +229,7 @@ While pebble has no server, sending words SHALL send nothing out of the browser,
 
 #### Scenario: Words are sent
 
-- **WHEN** the person writes words and presses `보내기`
+- **WHEN** no server is connected, and the person writes words and presses `보내기`
 - **THEN** the sentence is shown and has the role `status`, the field holds the words, and neither the page nor pebble made a request
 
 ### Requirement: Sending nothing asks for words
@@ -252,7 +252,7 @@ The sentence that sending shows SHALL change neither the place nor the size of t
 
 ### Requirement: The sentence of sending goes when it no longer holds
 
-The sentence that sending shows SHALL go when the words change, when another part is picked and when the pick ends.
+The sentence that sending shows, and the text of the server with it, SHALL go when the words change, when another part is picked and when the pick ends, and the button SHALL then be `보내기`. While pebble waits for the server they SHALL stay.
 
 #### Scenario: The words change
 
@@ -264,7 +264,21 @@ The sentence that sending shows SHALL go when the words change, when another par
 - **WHEN** a sentence is shown and the person picks another part
 - **THEN** no sentence is shown
 
+#### Scenario: Another part after a text of the server
+
+- **WHEN** the server answered `changed` with a text, and in another tab `signed-out`, and the person picks another part
+- **THEN** neither a sentence nor a text is shown, the button is `보내기`, and in the second tab the words go out for the other part
+
 #### Scenario: A part is picked after the pick ended
 
 - **WHEN** a sentence is shown and the person ends the pick with Escape and picks a part again
 - **THEN** no sentence is shown
+
+### Requirement: Each sentence of sending is seen whole
+
+Each sentence that sending can show SHALL have room beside the button that it is shown with.
+
+#### Scenario: Every sentence beside every button
+
+- **WHEN** each sentence stands in its place beside each button
+- **THEN** no letter of it is outside of its place, and the text of each button is inside the button

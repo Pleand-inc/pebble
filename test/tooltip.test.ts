@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import type { Box } from "pebble/src/boxes";
+import { words as wordsOfPebble } from "pebble/src/words";
 import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import { contrastOf, isLight } from "pebble/test/contrast";
+import { connect, disconnect } from "pebble/test/options-of-pebble";
 import {
   assertPicked,
   boxIn,
@@ -18,9 +20,18 @@ import {
   pointAt,
   pressSend,
   pressTheActionIn,
+  pressTheButton,
   shownIn,
   styleIn,
 } from "pebble/test/pebble-in-a-page";
+import {
+  openAndSend,
+  toldIn,
+  twoParts,
+  untilReceived,
+  untilTold,
+} from "pebble/test/sending-in-a-page";
+import { answering, startAServer } from "pebble/test/server-for-pebble";
 import { TargetType } from "puppeteer-core";
 import type { Page } from "puppeteer-core";
 
@@ -37,7 +48,6 @@ const withoutWords = "바꿀 내용을 적어 주세요";
 const link =
   '<a id="link" href="/elsewhere" style="display: inline-block">link</a>';
 const room = '<div style="height: 3000px"></div>';
-const twoParts = pageOf('<p id="part">part</p><p id="other">other</p>');
 const partInTheMiddle = pageOf(
   '<p id="part">part</p>',
   "p { position: absolute; left: 200px; top: 300px; width: 100px; height: 40px; margin: 0 }",
@@ -320,11 +330,7 @@ test("tooltip: A page with a shortcut for a letter", async () => {
   await page.keyboard.press("v", { commands: ["Paste"] });
   await page.keyboard.up(modifier);
   await pressSend(page);
-  const { words, sentence } = await tooltipIn(page);
-  assert.deepEqual(
-    { words, sentence },
-    { words: "wordswords", sentence: withoutAServer },
-  );
+  await untilTold(page, { words: "wordswords", sentence: withoutAServer });
   assert.deepEqual(await heardIn(page), []);
 });
 
@@ -612,13 +618,90 @@ test("tooltip: Words are sent", async () => {
   );
   await page.keyboard.type("words");
   await pressSend(page);
-  const { words, sentence } = await tooltipIn(page);
-  assert.deepEqual(
-    { words, sentence },
-    { words: "words", sentence: withoutAServer },
-  );
+  await untilTold(page, { words: "words", sentence: withoutAServer });
   assert.ok(await page.$('::-p-aria([role="status"])'));
   assert.deepEqual(requests, []);
+});
+
+async function boxesOfTheRow(page: Page, sentence: string, act: string) {
+  const dialog = await page.$('::-p-aria([role="dialog"])');
+  assert.ok(dialog, "no tooltip is shown");
+  return dialog.evaluate(
+    (element, texts) => {
+      const row = element.querySelector(".sending");
+      if (row === null) throw new Error("the tooltip has no row of sending");
+      for (const [index, place] of [...row.children].entries())
+        place.textContent = texts[index] ?? "";
+      const letters = Array.from(row.children, (place) => {
+        const range = document.createRange();
+        range.selectNodeContents(place);
+        return range;
+      });
+      const [around, ...inside] = [row, ...row.children, ...letters].map(
+        (measured) => {
+          const { x, y, width, height } = measured.getBoundingClientRect();
+          return { x, y, width, height };
+        },
+      );
+      const [, button, lettersOfTheSentence, lettersOfTheButton] = inside;
+      return { row: around, button, lettersOfTheSentence, lettersOfTheButton };
+    },
+    [sentence, act],
+  );
+}
+
+function assertInside(inner: Box | undefined, outer: Box, named: string) {
+  assert.ok(
+    inner !== undefined &&
+      inner.x >= outer.x &&
+      inner.y >= outer.y &&
+      inner.x + inner.width <= outer.x + outer.width &&
+      inner.y + inner.height <= outer.y + outer.height,
+    `${named}: ${JSON.stringify({ inner, outer })}`,
+  );
+}
+
+test("tooltip: Every sentence beside every button", async () => {
+  const page = await openAndPick(partInTheMiddle);
+  for (const width of [1000, 320]) {
+    await page.setViewport({ width, height: 800 });
+    for (const act of Object.values(wordsOfPebble.acts))
+      for (const sentence of Object.values(wordsOfPebble.sentences)) {
+        const boxes = await boxesOfTheRow(page, sentence, act);
+        const { row, button } = boxes;
+        assert.ok(row && button);
+        const besideTheButton = { ...row, width: button.x - row.x };
+        assertInside(boxes.lettersOfTheSentence, besideTheButton, sentence);
+        assertInside(boxes.lettersOfTheButton, button, act);
+      }
+  }
+});
+
+test("tooltip: Another part after a text of the server", async () => {
+  using server = await startAServer();
+  await connect(running, server.address);
+  try {
+    const nothingTold = { sentence: "", text: "", act: "보내기" };
+    server.answers(answering({ kind: "changed", text: "text" }));
+    const first = await openAndSend(running);
+    await untilTold(first, { text: "text", act: "새로고침" });
+    await click(first, "#other");
+    assert.partialDeepStrictEqual(await toldIn(first), nothingTold);
+
+    server.answers(
+      answering({ kind: "signed-out", signIn: `${server.address}/login` }),
+    );
+    const second = await openAndSend(running);
+    await untilTold(second, { act: "로그인" });
+    await click(second, "#other");
+    assert.partialDeepStrictEqual(await toldIn(second), nothingTold);
+    await pressTheButton(second);
+    await untilReceived(server, 3);
+    const { words, part } = server.sendings()[2] ?? {};
+    assert.deepEqual([words, part?.attributes.id], ["words", "other"]);
+  } finally {
+    await disconnect(running);
+  }
 });
 
 test("tooltip: An empty field and a field of spaces", async () => {
@@ -645,8 +728,8 @@ test("tooltip: The sentence comes", async () => {
     const without = await tooltipIn(page);
     assert.equal(without.sentence, "");
     await pressSend(page);
-    const sent = await tooltipIn(page);
-    assert.deepEqual(sent, {
+    await untilTold(page, { sentence: withoutAServer });
+    assert.deepEqual(await tooltipIn(page), {
       ...without,
       sentence: withoutAServer,
       focused: "button",

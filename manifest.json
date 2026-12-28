@@ -2,11 +2,21 @@
   "manifest_version": 3,
   "name": "pebble",
   "version": "0.1.0",
-  "description": "열려 있는 페이지에서 바꿀 곳을 고르고, 그 자리에 바꿀 내용을 적어요",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxUHy0UxGNXK+UWWmPS5uFmYMAsjJ2fA1fiRCVlx+NEsdKRyHbbnIWykYlGEE+1Lt45DRD3cSFSqsrS9n8Mqk+RGCDeFLxC8snF69hR0P7WORmvtX5yCL3srlm45Il0wml90tirb5JElATPwddhqS3fGkk8/xBiFrJfA3jcMf5XbiG0Ho2A4fZVMLcnOCCi3iCmRmrH3dkcelZYYurb7x23mgKfCGiQU1Xjh5N8TQs9/6IXYfouUmEWNr1h0DKs/17i7VubjO+MFqSbHafnRIKDOn8nQ6e2vunMbqR0aQdaiQqnz92LDvxH8qODHt0MCAEwGtUmmfSk6CM3Rd6vTSvQIDAQAB",
+  "description": "열려 있는 페이지에서 바꿀 곳을 고르고, 바꿀 내용을 적어 내 서버로 보내요",
   "minimum_chrome_version": "123",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "action": {
     "default_title": "pebble"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "background": {
     "service_worker": "background.js"

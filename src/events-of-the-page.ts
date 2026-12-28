@@ -4,6 +4,7 @@ export interface Steps {
   point: (part: Element | undefined) => void;
   pick: () => boolean;
   goBack: () => void;
+  changeTheWords: () => void;
 }
 
 const presses = [
@@ -74,7 +75,9 @@ export function listenToThePage(
       isOfPebble(event) &&
       (isMadeByAKey || layer.partOfThePageAt(event) === undefined);
     if (isInTheTooltip) {
-      keepFromThePage(event);
+      const isOfThePressBefore = event.type === "click" && event.detail > 1;
+      if (isOfThePressBefore) takeFromThePage(event);
+      else keepFromThePage(event);
       return;
     }
     if (!event.isTrusted || event.button !== 0) return;
@@ -100,14 +103,17 @@ export function listenToThePage(
       takeTheEscapeUntilItIsLetGo();
       steps.goBack();
     }
-    if (event.key === "Enter" && !isInTheTooltip && steps.pick())
-      takeFromThePage(event);
+    if (event.key !== "Enter") return;
+    const isTaken = isInTheTooltip
+      ? event.repeat && layer.tooltip.hasTheFocusOnItsButton()
+      : steps.pick();
+    if (isTaken) takeFromThePage(event);
   };
 
   const keepWhatIsOfTheTooltip = (event: Event) => {
     if (!isOfPebble(event)) return;
     keepFromThePage(event);
-    if (event.type === "input") layer.tooltip.takeTheSentenceBack();
+    if (event.type === "input") steps.changeTheWords();
   };
 
   for (const kind of presses) addEventListener(kind, press, settings);
