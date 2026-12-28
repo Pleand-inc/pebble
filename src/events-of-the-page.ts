@@ -16,6 +16,16 @@ const presses = [
   "dblclick",
 ] as const;
 
+const beginningsAndEndsOfAPress = [
+  "mousedown",
+  "mouseup",
+  "keydown",
+  "keyup",
+] as const;
+
+const longestDoublePress = 500;
+const widestDoublePress = 5;
+
 const touches = ["touchstart", "touchend"] as const;
 
 const changesOfTheFocus = ["focusin", "focusout", "focus", "blur"] as const;
@@ -49,6 +59,15 @@ function elementOf(event: Event) {
   return target instanceof Element ? target : undefined;
 }
 
+function isOneWith(event: MouseEvent, before: MouseEvent | undefined) {
+  return (
+    before !== undefined &&
+    event.timeStamp - before.timeStamp <= longestDoublePress &&
+    Math.abs(event.clientX - before.clientX) <= widestDoublePress &&
+    Math.abs(event.clientY - before.clientY) <= widestDoublePress
+  );
+}
+
 function takeTheEscapeUntilItIsLetGo() {
   const letGo = new AbortController();
   const settings = { capture: true, signal: letGo.signal };
@@ -68,12 +87,20 @@ export function listenToThePage(
 ) {
   const settings = { capture: true, signal };
   const isOfPebble = (event: Event) => elementOf(event) === layer.element;
+  let lastPressInPebble: MouseEvent | undefined;
+  let isOneWithThePressInPebble = false;
+  let isEnterHeldFromAButton = false;
 
   const press = (event: MouseEvent) => {
     const isMadeByAKey = event.type === "click" && event.detail === 0;
     const isInTheTooltip =
       isOfPebble(event) &&
       (isMadeByAKey || layer.partOfThePageAt(event) === undefined);
+    if (event.isTrusted && event.type === "pointerdown") {
+      isOneWithThePressInPebble =
+        !isInTheTooltip && isOneWith(event, lastPressInPebble);
+      if (isInTheTooltip) lastPressInPebble = event;
+    }
     if (isInTheTooltip) {
       const isOfThePressBefore = event.type === "click" && event.detail > 1;
       if (isOfThePressBefore) takeFromThePage(event);
@@ -83,6 +110,7 @@ export function listenToThePage(
     if (!event.isTrusted || event.button !== 0) return;
     if (event.type === "pointerdown") keepFromThePage(event);
     else takeFromThePage(event);
+    if (isOneWithThePressInPebble && !isMadeByAKey) return;
     if (event.type === "pointerup" || isMadeByAKey) steps.pick();
   };
 
@@ -104,8 +132,10 @@ export function listenToThePage(
       steps.goBack();
     }
     if (event.key !== "Enter") return;
+    const isOnAButton = layer.tooltip.hasTheFocusOnAButton();
+    if (!event.repeat) isEnterHeldFromAButton = isInTheTooltip && isOnAButton;
     const isTaken = isInTheTooltip
-      ? event.repeat && layer.tooltip.hasTheFocusOnItsButton()
+      ? event.repeat && (isOnAButton || isEnterHeldFromAButton)
       : steps.pick();
     if (isTaken) takeFromThePage(event);
   };
@@ -116,6 +146,12 @@ export function listenToThePage(
     if (event.type === "input") steps.changeTheWords();
   };
 
+  for (const kind of beginningsAndEndsOfAPress)
+    addEventListener(
+      kind,
+      (event) => layer.tooltip.offered.notice(event),
+      settings,
+    );
   for (const kind of presses) addEventListener(kind, press, settings);
   for (const kind of touches) addEventListener(kind, keepFromThePage, settings);
   for (const kind of changesOfTheFocus)

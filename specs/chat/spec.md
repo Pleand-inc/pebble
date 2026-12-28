@@ -171,7 +171,7 @@ While pebble waits for the end of a request, the chat SHALL show the button `그
 
 ### Requirement: Words that did not do it can go out again
 
-At a request that did not go out, that got no answer that could be read, that was not done or that the person no longer waits for, the chat SHALL show the button `다시 보내기`. While the request did not end, its press SHALL send the same request with the same id. When it ended, through an answer or through `그만 기다리기`, its press SHALL send the words about the same page, and the same part when there is one, as a new request at the end of the conversation.
+At words that did not go out, that got no answer that could be read, that were not done or that the person no longer waits for, the chat SHALL show the button `다시 보내기`. While the request did not end, its press SHALL send the same request with the same id. When it ended, through an answer or through `그만 기다리기`, its press SHALL send the words about the same page, and the same part when there is one, as a new request at the end of the conversation.
 
 #### Scenario: The same request again
 
@@ -190,7 +190,7 @@ At a request that did not go out, that got no answer that could be read, that wa
 
 ### Requirement: The person loads the changed page from the chat
 
-At a request with the answer `changed` the chat SHALL show the button `새로고침`, whose press SHALL load the page again. When the page that the words were about was loaded after the answer, the chat SHALL say `바꿨어요` without the button. While the tab shows another page, it SHALL say `바꿨어요. 보낸 페이지를 열면 보여요` without the button.
+At a request with the answer `changed` without `see` the chat SHALL show the button `새로고침`, whose press SHALL load the page again. When the page that the request was about was loaded after the answer, the chat SHALL say `바꿨어요` without the button. While the tab shows another page, it SHALL say `바꿨어요. 보낸 페이지를 열면 보여요` without the button.
 
 #### Scenario: The page is loaded from the chat
 
@@ -204,7 +204,7 @@ At a request with the answer `changed` the chat SHALL show the button `새로고
 
 ### Requirement: The person signs in from the chat
 
-At a request that ends its sending with `signed-out` the chat SHALL show the buttons `로그인` and `다시 보내기`. The press of the first SHALL open the address of the sign-in in a new tab right beside the tab of the page, and the chat SHALL then say `로그인한 뒤에 다시 보내 주세요`. The press of the second SHALL send the same request.
+At words that end their sending with `signed-out` the chat SHALL show the buttons `로그인` and `다시 보내기`. The press of the first SHALL open the address of the sign-in in a new tab right beside the tab of the page, and the chat SHALL then say `로그인한 뒤에 다시 보내 주세요`. The press of the second SHALL send the same request.
 
 #### Scenario: The person signs in and sends again from the chat
 
@@ -222,7 +222,7 @@ When the server answers a question about a request of the chat with `signed-out`
 
 ### Requirement: The chat leads to the options
 
-At a request that did not go out for want of a server or of the access to it, the chat SHALL show the buttons `서버 연결` and `다시 보내기`. The press of the first SHALL open the options, and the chat SHALL then say `서버를 연결한 뒤에 다시 보내 주세요`. When the access goes while pebble waits for the end of a request, the chat SHALL show `서버 연결` beside `그만 기다리기`, SHALL ask nothing until the access is there again, and SHALL then go on.
+At words that did not go out for want of a server or of the access to it, the chat SHALL show the buttons `서버 연결` and `다시 보내기`. The press of the first SHALL open the options, and the chat SHALL then say `서버를 연결한 뒤에 다시 보내 주세요`. When the access goes while pebble waits for the end of a request, the chat SHALL show `서버 연결` beside `그만 기다리기`, SHALL ask nothing until the access is there again, and SHALL then go on.
 
 #### Scenario: A server is connected after the words were sent
 
@@ -232,7 +232,7 @@ At a request that did not go out for want of a server or of the access to it, th
 #### Scenario: The options are opened another way
 
 - **WHEN** the access to the server was taken back in Chrome, the person sends words in the chat, connects the server in options that they opened from the menu of Chrome, and presses `다시 보내기`
-- **THEN** the chat said `서버 접근이 꺼져 있어요`, and the words arrive at the server
+- **THEN** the chat said `서버 접근이 꺼져 있어요` with those two buttons, and the words arrive at the server
 
 #### Scenario: The access is taken back while the chat waits
 

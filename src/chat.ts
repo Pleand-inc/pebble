@@ -18,6 +18,7 @@ import { words } from "pebble/src/words";
 
 import look from "pebble/src/chat.css";
 import controls from "pebble/src/controls.css";
+import lookOfWhatIsOffered from "pebble/src/offered.css";
 import ofEachPage from "pebble/src/pages.css";
 
 const tab = Number(new URLSearchParams(location.search).get("tab"));
@@ -74,6 +75,9 @@ function showRequest(request: Request) {
     before ??
     new ShownRequest(request, {
       press: (act) => void actsAt[act](request.id),
+      see: (address) => void tell({ kind: "see", address }),
+      accept: ({ id }) =>
+        void tell({ kind: "press", at: request.id, offer: id }),
       takeTheFocus: () => log.focus({ preventScroll: true }),
     });
   now.show(request, page);
@@ -141,6 +145,10 @@ function takeNoKeyHeldDown(event: KeyboardEvent) {
     event.preventDefault();
 }
 
+function noticeAPress(event: MouseEvent | KeyboardEvent) {
+  for (const { offered } of shown.values()) offered.notice(event);
+}
+
 async function begin() {
   const key = keyOfTheDraft(tab);
   const draft = (await chrome.storage.session.get(key))[key];
@@ -152,7 +160,12 @@ async function begin() {
   await lookAtThePage();
 }
 
-document.adoptedStyleSheets = [controls, ofEachPage, look].map(sheetOf);
+document.adoptedStyleSheets = [
+  controls,
+  ofEachPage,
+  look,
+  lookOfWhatIsOffered,
+].map(sheetOf);
 title.textContent = words.chat.title;
 beginningAnew.type = "button";
 beginningAnew.className = "second";
@@ -172,6 +185,8 @@ field.id = "words";
 sending.textContent = words.acts.send;
 form.append(label, field, sentence, sending);
 
+for (const kind of ["mousedown", "mouseup", "keydown", "keyup"] as const)
+  addEventListener(kind, noticeAPress, { capture: true });
 addEventListener("click", takeNoSecondPress, { capture: true });
 addEventListener("keydown", takeNoKeyHeldDown, { capture: true });
 form.addEventListener("submit", (event) => {

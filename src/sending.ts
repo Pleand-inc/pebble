@@ -1,28 +1,34 @@
 import { didWhatWasAsked, endsTheRequest } from "pebble/src/ends-of-a-request";
 import {
-  acts,
+  actOf,
   isOfAnotherPage,
+  offeredBy,
   sentenceOf,
   textOf,
 } from "pebble/src/how-it-stands";
 import type { Shown } from "pebble/src/how-it-stands";
 import { pauseBeforeAQuestion } from "pebble/src/pace";
-import type { Picked } from "pebble/src/protocol";
+import type { Offer, Picked } from "pebble/src/protocol";
 import type { MessageOfAPage, Standing } from "pebble/src/standing";
 import type { Act, Face, Tooltip } from "pebble/src/tooltip";
 import { words } from "pebble/src/words";
 
 type AnotherTab = "sign-in" | "connect";
 
-type EndInThePage = "empty" | "stopped" | "replaced";
+type EndInThePage = "empty" | "stopped" | "replaced" | "pressed-in-the-chat";
 
 const endedInThePage = new Set<string>([
   "empty",
   "replaced",
+  "pressed-in-the-chat",
 ] satisfies EndInThePage[]);
 
-function goesOutAgain({ outcome }: Shown) {
-  return !endsTheRequest(outcome) && !endedInThePage.has(outcome.kind);
+function goesOutAgain({ outcome, accepts }: Shown) {
+  return (
+    accepts === undefined &&
+    !endsTheRequest(outcome) &&
+    !endedInThePage.has(outcome.kind)
+  );
 }
 
 function wordsLeftOf(shown: Shown | undefined) {
@@ -59,13 +65,17 @@ export class Sending {
       this.#showOfThePage("stopped", written);
     },
     reload: () => location.reload(),
-    signIn: (written) => this.#leaveFor("sign-in", written),
-    connect: (written) => this.#leaveFor("connect", written),
+    signIn: () => this.#leaveFor("sign-in"),
+    connect: () => this.#leaveFor("connect"),
   } satisfies Record<Act, (written: string) => void>;
 
   constructor(tooltip: Tooltip) {
     this.#tooltip = tooltip;
     tooltip.whenPressed((written) => this.#does[this.#act()](written));
+    tooltip.offered.whenPressed({
+      see: (address) => this.#tellFromThePage({ kind: "see", address }),
+      accept: (offer) => this.#accept(offer),
+    });
     void this.#follow({ kind: "look" });
   }
 
@@ -98,9 +108,7 @@ export class Sending {
   }
 
   openTheChat() {
-    tell({ kind: "open-the-chat" }).catch(() => {
-      if (isReplaced()) this.#showOfThePage("replaced", "");
-    });
+    this.#tellFromThePage({ kind: "open-the-chat" });
   }
 
   turnOff() {
@@ -110,7 +118,7 @@ export class Sending {
   #act() {
     if (this.#shown === undefined) return "send";
     const { isWaiting } = this.#shown;
-    const act = acts[this.#shown.outcome.kind];
+    const act = actOf(this.#shown);
     if (isWaiting) return act === "send" ? "stop" : act;
     return this.#hasLeftForAnotherTab ||
       isOfAnotherPage(this.#shown, location.href)
@@ -134,6 +142,8 @@ export class Sending {
       act: this.#act(),
       isWaiting: shown?.isWaiting === true,
       text: shown && textOf(shown),
+      at: shown?.id,
+      offered: shown && offeredBy(shown),
     } satisfies Face);
     if (shown !== undefined && endsTheRequest(shown.outcome))
       this.#tellToForget();
@@ -177,10 +187,30 @@ export class Sending {
     );
   }
 
-  #leaveFor(place: AnotherTab, written: string) {
-    tell({ kind: place }).catch(() => {
-      if (isReplaced()) this.#showOfThePage("replaced", written);
+  #accept(offer: Offer) {
+    const at = this.#shown?.id;
+    if (this.#shown === undefined || at === undefined) return;
+    this.#stopFollowing();
+    this.#hasLeftForAnotherTab = false;
+    this.#shown = {
+      outcome: { kind: "sending" },
+      isWaiting: true,
+      words: this.#tooltip.written,
+      page: this.#shown.page,
+      accepts: offer,
+    };
+    this.#show();
+    void this.#follow({ kind: "press", at, offer: offer.id });
+  }
+
+  #tellFromThePage(message: MessageOfAPage) {
+    tell(message).catch(() => {
+      if (isReplaced()) this.#showOfThePage("replaced", this.#tooltip.written);
     });
+  }
+
+  #leaveFor(place: AnotherTab) {
+    this.#tellFromThePage({ kind: place });
     if (this.#shown?.isWaiting !== true) this.#hasLeftForAnotherTab = true;
     this.#show();
   }
@@ -195,10 +225,17 @@ export class Sending {
       this.#showOfThePage("replaced", before?.words ?? "");
       return;
     }
-    this.#receive(now);
+    if (message.kind === "press" && now === undefined)
+      this.#showOfThePage("pressed-in-the-chat", before?.words ?? "");
+    else this.#receive(now);
   }
 
-  #receive(now: Shown | undefined) {
+  #receive(answered: Shown | undefined) {
+    const written = this.#shown?.words ?? "";
+    const now =
+      answered?.accepts === undefined
+        ? answered
+        : { ...answered, words: written };
     this.#shown = now;
     if (now?.isWaiting === true)
       this.#question = setTimeout(

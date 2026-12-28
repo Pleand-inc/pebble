@@ -1,5 +1,5 @@
 import { didWhatWasAsked, endsTheRequest } from "pebble/src/ends-of-a-request";
-import { part } from "pebble/src/protocol";
+import { part, pressed, refused } from "pebble/src/protocol";
 import { outcome } from "pebble/src/standing";
 import type { Outcome, Standing } from "pebble/src/standing";
 import * as z from "zod/mini";
@@ -11,6 +11,7 @@ const sent = z.object({
   words: z.string(),
   part: z.optional(part),
   textOfThePart: z.optional(z.string()),
+  accepts: z.optional(pressed),
 });
 
 export type Sent = z.infer<typeof sent>;
@@ -29,6 +30,7 @@ const request = z.object({
   conversation: z.string(),
   sent,
   progress,
+  isPressed: z.optional(z.boolean()),
 });
 
 export type Request = z.infer<typeof request>;
@@ -103,18 +105,31 @@ export function requestsOfTheChat({ value, requests }: Conversation) {
   return requests.filter((each) => each.conversation === value);
 }
 
-export function standingOf({ sent: { words, page }, progress: now }: Request) {
+export function openOfferAt({
+  isPressed,
+  progress: { outcome: now },
+}: Request) {
+  if (isPressed === true || !("offer" in now)) return undefined;
+  return now.offer === refused ? undefined : now.offer;
+}
+
+export function standingOf(asked: Request) {
+  const { id, isPressed, progress: now } = asked;
+  const { page, words, accepts } = asked.sent;
   const { kind } = now.outcome;
   return {
+    id,
     outcome: now.outcome,
     isWaiting: goesOn.has(kind) || (now.isTaken && goesOnOnceTaken.has(kind)),
     words,
     page,
+    accepts,
+    isPressed,
   } satisfies Standing;
 }
 
-function withoutThePart({ page, words, textOfThePart }: Sent) {
-  return { page, words, textOfThePart } satisfies Sent;
+function withoutThePart({ page, words, textOfThePart, accepts }: Sent) {
+  return { page, words, textOfThePart, accepts } satisfies Sent;
 }
 
 function movedOn(before: Request, next: Progress) {
@@ -127,6 +142,32 @@ function movedOn(before: Request, next: Progress) {
       : before.sent,
     progress: next,
   } satisfies Request;
+}
+
+export function withThePress(kept: Conversation, id: string, at: string) {
+  const before = requestIn(kept, at);
+  const offer = before && openOfferAt(before);
+  if (before === undefined || offer === undefined) return undefined;
+  const { page } = before.sent;
+  return {
+    value: kept.value,
+    inTheTooltip: kept.inTheTooltip,
+    requests: [
+      ...kept.requests.map((each) =>
+        each.id === at ? { ...each, isPressed: true } : each,
+      ),
+      {
+        id,
+        conversation: before.conversation,
+        sent: {
+          page,
+          words: "",
+          accepts: { ...offer, madeBy: before.progress.server },
+        },
+        progress: { isTaken: false, outcome: { kind: "sending" } },
+      },
+    ],
+  } satisfies Conversation;
 }
 
 export function withProgress(kept: Conversation, id: string, next: Progress) {

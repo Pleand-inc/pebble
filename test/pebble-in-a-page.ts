@@ -40,6 +40,17 @@ async function partOfPebble(page: Page) {
   );
 }
 
+export async function tooltipIn(page: Page) {
+  const part = await partOfPebble(page);
+  const tooltip = await part?.evaluateHandle((element) => {
+    const root = element.getRootNode();
+    return root instanceof ShadowRoot ? root.querySelector(".tooltip") : null;
+  });
+  const element = tooltip?.asElement();
+  assert.ok(element, "pebble is not in the page");
+  return element.toElement("div");
+}
+
 export async function shownIn(page: Page) {
   await untilDrawn(page);
   const part = await partOfPebble(page);

@@ -82,6 +82,10 @@ p {
   padding: 12px;
 }
 
+.tooltip > .offered {
+  padding: 0 12px 12px;
+}
+
 textarea {
   height: 80px;
   resize: none;
