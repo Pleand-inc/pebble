@@ -1,0 +1,105 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { OutgoingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { computeExecutablePath } from "@puppeteer/browsers";
+import { browserOfTheTests } from "pebble/scripts/browser-of-the-tests";
+import { buildTheExtension } from "pebble/scripts/build-the-extension";
+import puppeteer, { TargetType } from "puppeteer-core";
+import type { Browser, Extension } from "puppeteer-core";
+
+export const repository = join(import.meta.dirname, "..");
+
+export const windowOfTheTests = { width: 1000, height: 800 } as const;
+
+function servePages() {
+  const pages = new Map<
+    string,
+    { html: string; headers: OutgoingHttpHeaders }
+  >();
+  const server = createServer(({ url = "/" }, response) => {
+    const page = pages.get(url);
+    response
+      .writeHead(page === undefined ? 404 : 200, {
+        "content-type": "text/html; charset=utf-8",
+        ...page?.headers,
+      })
+      .end(page?.html);
+  });
+  return { pages, server };
+}
+
+async function untilTheActionIsHeard(browser: Browser, { id }: Extension) {
+  const target = await browser.waitForTarget(
+    (each) =>
+      each.type() === TargetType.SERVICE_WORKER && each.url().includes(id),
+  );
+  const worker = await target.worker();
+  await worker?.evaluate(async () => {
+    while (!chrome.action.onClicked.hasListeners())
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+  });
+}
+
+export async function startABrowserWithPebble() {
+  const temporary = mkdtempSync(join(tmpdir(), "pebble-"));
+  const folder = join(temporary, "extension");
+  await buildTheExtension(repository, folder);
+
+  const { pages, server } = servePages();
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new Error("the server of the tests has no port");
+  const { port } = address;
+
+  const browser = await puppeteer.launch({
+    executablePath: computeExecutablePath(browserOfTheTests),
+    pipe: true,
+    userDataDir: join(temporary, "profile"),
+    enableExtensions: [folder],
+    defaultViewport: windowOfTheTests,
+    args: ["--no-first-run", "--no-default-browser-check"],
+  });
+  const extension = [...(await browser.extensions()).values()].find(
+    ({ name }) => name === "pebble",
+  );
+  if (extension === undefined) throw new Error("Chrome did not load pebble");
+  await untilTheActionIsHeard(browser, extension);
+
+  const serve = (html: string, headers: OutgoingHttpHeaders = {}) => {
+    const path = `/${pages.size}` as const;
+    pages.set(path, { html, headers });
+    return path;
+  };
+
+  return {
+    browser,
+    extension,
+    addressOf: (html: string, headers?: OutgoingHttpHeaders) =>
+      `http://127.0.0.1:${port}${serve(html, headers)}` as const,
+    addressAtAnotherSiteOf: (html: string) =>
+      `http://localhost:${port}${serve(html)}` as const,
+    async open(html: string, headers?: OutgoingHttpHeaders) {
+      const page = await browser.newPage();
+      await page.goto(this.addressOf(html, headers));
+      return page;
+    },
+    async close() {
+      await browser.close();
+      server.closeAllConnections();
+      server.close();
+      rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+    },
+  };
+}
+
+export type BrowserWithPebble = Awaited<
+  ReturnType<typeof startABrowserWithPebble>
+>;
