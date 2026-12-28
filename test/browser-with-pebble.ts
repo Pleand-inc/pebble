@@ -46,11 +46,19 @@ async function untilTheActionIsHeard(browser: Browser, { id }: Extension) {
 }
 
 export async function startABrowserWithPebble() {
+  await using starting = new AsyncDisposableStack();
   const temporary = mkdtempSync(join(tmpdir(), "pebble-"));
+  starting.defer(() => {
+    rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
+  });
   const folder = join(temporary, "extension");
   await buildTheExtension(repository, folder);
 
   const { pages, server } = servePages();
+  starting.defer(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
   });
@@ -67,6 +75,7 @@ export async function startABrowserWithPebble() {
     defaultViewport: windowOfTheTests,
     args: ["--no-first-run", "--no-default-browser-check"],
   });
+  starting.defer(() => browser.close());
   const extension = [...(await browser.extensions()).values()].find(
     ({ name }) => name === "pebble",
   );
@@ -79,6 +88,7 @@ export async function startABrowserWithPebble() {
     return path;
   };
 
+  const started = starting.move();
   return {
     browser,
     extension,
@@ -91,12 +101,7 @@ export async function startABrowserWithPebble() {
       await page.goto(this.addressOf(html, headers));
       return page;
     },
-    async close() {
-      await browser.close();
-      server.closeAllConnections();
-      server.close();
-      rmSync(temporary, { recursive: true, force: true, maxRetries: 5 });
-    },
+    close: () => started.disposeAsync(),
   };
 }
 
