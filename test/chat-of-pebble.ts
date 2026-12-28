@@ -31,6 +31,15 @@ export async function theChatBeside(running: BrowserWithPebble, page: Page) {
   );
   const chat = await target.asPage();
   await chat.waitForSelector(fieldOfTheChat);
+  await chat.waitForFunction(() => {
+    const field = document.querySelector("textarea")?.getBoundingClientRect();
+    return (
+      field !== undefined &&
+      field.width > 0 &&
+      field.right <= innerWidth &&
+      field.bottom <= innerHeight
+    );
+  });
   return chat;
 }
 
