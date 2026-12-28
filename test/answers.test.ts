@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 
-import {
-  inTheSettingsOfChrome,
-  startABrowserWithPebble,
-} from "pebble/test/browser-with-pebble";
+import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
+import {
+  openWithAChat,
+  sendInTheChat,
+  untilTheChatTells,
+} from "pebble/test/chat-of-pebble";
 import { connect, connectIn, disconnect } from "pebble/test/options-of-pebble";
 import {
   assertPicked,
@@ -23,7 +25,10 @@ import {
 import {
   assertNothingArrives,
   openAndSend,
+  placeOfTheTabInFront,
+  signInInTheNewTab,
   tabsWith,
+  takeTheAccessBack,
   toldIn,
   turnOnAndPick,
   twoParts,
@@ -37,6 +42,7 @@ import {
   answering,
   dropping,
   heldBack,
+  signedInOr,
   silent,
   startAServer,
   working,
@@ -95,29 +101,9 @@ async function openTheOptionsFrom(page: Page) {
   return untilATabWith(running, "/options.html");
 }
 
-function takeTheAccessBack({ address }: ServerForPebble) {
-  return inTheSettingsOfChrome(running.browser, [
-    `chrome.developerPrivate.removeHostPermission("${running.extension.id}", "${address}/*")`,
-  ]);
-}
-
-function signedInOr(server: ServerForPebble, reply: Reply) {
-  const signIn = `${server.address}/login` as const;
-  const toNobody = answering({ kind: "signed-out", signIn });
-  return ((response, received) => {
-    const { cookie = "" } = received.headers;
-    return cookie.includes(server.cookie)
-      ? reply(response, received)
-      : toNobody(response);
-  }) satisfies Reply;
-}
-
 async function signInFrom(page: Page) {
   await pressTheButton(page);
-  const tab = await untilATabWith(running, "/login");
-  await tab.waitForSelector("button");
-  await Promise.all([tab.waitForNavigation(), tab.click("button")]);
-  return tab;
+  return signInInTheNewTab(running);
 }
 
 test("answers: The server said something", async () => {
@@ -455,17 +441,16 @@ test("answers: The page is loaded again after the end was shown", async () => {
 
 test("answers: The page is loaded again before the first answer", async () => {
   const { letGo, until } = heldBack();
-  using server = await startAndConnect(until(dropping), working, change);
+  using server = await startAndConnect(until(change));
   const page = await openAndSend(running);
   await untilReceived(server, 1);
   await page.reload();
   await pressTheActionIn(page, running.extension);
-  await untilTheHintSays(page, hintOfAnEnd);
+  await untilTheHintSays(page, hintToWait);
   letGo();
-  await pause(500);
+  await untilTheHintSays(page, hintOfAnEnd);
   await click(page, "#part");
   await untilTold(page, { sentence: changed });
-  assert.equal(server.sendings().length, 2);
   assert.equal(new Set(server.sendings().map(({ id }) => id)).size, 1);
 });
 
@@ -480,15 +465,6 @@ test("answers: Chrome ends the worker of the extension", async () => {
   server.answers(change);
   await untilTold(page, { sentence: changed });
 });
-
-async function placeOfTheTabInFront() {
-  const worker = await workerOf(running.extension);
-  return worker.evaluate(async () => {
-    const [tab] = await chrome.tabs.query({ active: true });
-    if (tab === undefined) throw new Error("no tab is active");
-    return tab.index;
-  });
-}
 
 test("answers: The person signs in and sends again", async () => {
   using server = await startAndConnect();
@@ -505,11 +481,15 @@ test("answers: The person signs in and sends again", async () => {
     act: "로그인",
     isWaiting: false,
   });
-  const place = await placeOfTheTabInFront();
+  const place = await placeOfTheTabInFront(running);
   const tab = await signInFrom(page);
-  assert.equal(await placeOfTheTabInFront(), place + 1);
+  assert.equal(await placeOfTheTabInFront(running), place + 1);
   await tab.close();
-  await untilTold(page, { words: "words", act: "보내기" });
+  await untilTold(page, {
+    sentence: "로그인한 뒤에 다시 보내 주세요",
+    words: "words",
+    act: "보내기",
+  });
   await pressTheButton(page);
   await untilTold(page, { sentence: said, text: "text" });
   const [first, second] = server.sendings();
@@ -536,6 +516,35 @@ test("answers: A session that ends in the middle", async () => {
   await (await signInFrom(page)).close();
   await untilTold(page, { sentence: changed });
   assert.equal(server.sendings().length, 1);
+});
+
+test("answers: The sign-in is opened while pebble goes on asking", async () => {
+  using server = await startAndConnect();
+  server.answers(working, signedInOr(server, change));
+  const page = await openAndSend(running);
+  await untilTold(page, { sentence: signedOut, act: "로그인" });
+  await pressTheButton(page);
+  await (await untilATabWith(running, "/login")).close();
+  await untilReceived(server, server.received.length + 1);
+  await untilTold(page, { sentence: signedOut, act: "로그인" });
+});
+
+test("answers: The server works for the chat", async () => {
+  using server = await startAndConnect(working);
+  const { page, chat } = await openWithAChat(running);
+  await sendInTheChat(chat, "in the chat");
+  await untilTheChatTells(chat, [{ sentence: works }]);
+  await page.bringToFront();
+  await untilTheHintSays(page, hintToPoint);
+  await click(page, "#part");
+  assert.deepEqual(await toldIn(page), nothingTold);
+  await page.keyboard.type("about the part");
+  await pressTheButton(page);
+  await untilTold(page, { sentence: works });
+  assert.deepEqual(
+    server.bodiesOfTheSendings().map(({ words }) => words),
+    ["in the chat", "about the part"],
+  );
 });
 
 test("answers: The person does not sign in again", async () => {
@@ -642,7 +651,11 @@ test("answers: A server is connected after the words were written", async () => 
   const options = await openTheOptionsFrom(page);
   await connectIn(options, server.address);
   await options.close();
-  await untilTold(page, { words: "words", act: "보내기" });
+  await untilTold(page, {
+    sentence: "서버를 연결한 뒤에 다시 보내 주세요",
+    words: "words",
+    act: "보내기",
+  });
   await pressTheButton(page);
   await untilTold(page, { sentence: works });
   assert.equal(server.sendings()[0]?.words, "words");
@@ -650,7 +663,7 @@ test("answers: A server is connected after the words were written", async () => 
 
 test("answers: The access was taken back", async () => {
   using server = await startAndConnect(working);
-  await takeTheAccessBack(server);
+  await takeTheAccessBack(running, server);
   await untilTold(await openAndSend(running), {
     sentence: withoutAccess,
     words: "words",
@@ -664,15 +677,16 @@ test("answers: The access is taken back while the server works", async () => {
   using server = await startAndConnect(working);
   const page = await openAndSend(running);
   await untilTold(page, { sentence: works });
-  await takeTheAccessBack(server);
+  await takeTheAccessBack(running, server);
   await untilTold(page, {
     sentence: withoutAccess,
     words: "words",
     act: "서버 연결",
   });
   await assertNothingArrives(server);
-  server.answers(change);
   const options = await openTheOptionsFrom(page);
+  await untilTold(page, { sentence: withoutAccess, act: "서버 연결" });
+  server.answers(change);
   await connectIn(options, server.address);
   await options.close();
   await untilTold(page, { sentence: changed });

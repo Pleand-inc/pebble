@@ -1,78 +1,40 @@
-import { endsTheRequest } from "pebble/src/ends-of-a-request";
+import { didWhatWasAsked, endsTheRequest } from "pebble/src/ends-of-a-request";
+import {
+  acts,
+  isOfAnotherPage,
+  sentenceOf,
+  textOf,
+} from "pebble/src/how-it-stands";
+import type { Shown } from "pebble/src/how-it-stands";
+import { pauseBeforeAQuestion } from "pebble/src/pace";
 import type { Picked } from "pebble/src/protocol";
-import type { Message, Outcome, Standing } from "pebble/src/standing";
+import type { MessageOfAPage, Standing } from "pebble/src/standing";
 import type { Act, Face, Tooltip } from "pebble/src/tooltip";
 import { words } from "pebble/src/words";
 
-const pauseBeforeAQuestion = 2_000;
-
 type AnotherTab = "sign-in" | "connect";
 
-type KindOfThePage = "empty" | "stopped" | "replaced";
+type EndInThePage = "empty" | "stopped" | "replaced";
 
-type Kind = Outcome["kind"] | KindOfThePage;
-
-interface Shown extends Omit<Standing, "outcome"> {
-  outcome: Outcome | { kind: KindOfThePage };
-}
-
-const acts = {
-  empty: "send",
-  sending: "stop",
-  working: "stop",
-  said: "send",
-  changed: "reload",
-  "signed-out": "signIn",
-  "not-allowed": "send",
-  failed: "send",
-  unreachable: "send",
-  unreadable: "send",
-  "no-server": "connect",
-  "no-access": "connect",
-  disconnected: "send",
-  stopped: "send",
-  replaced: "reload",
-} as const satisfies Record<Kind, Act>;
-
-const endedInThePage = new Set<Kind>(["empty", "stopped", "replaced"]);
-
-const didWhatWasAsked = new Set<Kind>(["said", "changed"]);
-
-const gotNoAnswer = new Set<Kind>(["unreachable", "unreadable"]);
+const endedInThePage = new Set<string>([
+  "empty",
+  "replaced",
+] satisfies EndInThePage[]);
 
 function goesOutAgain({ outcome }: Shown) {
   return !endsTheRequest(outcome) && !endedInThePage.has(outcome.kind);
 }
 
-function withoutItsFragment(address: string) {
-  const [page] = address.split("#");
-  return page;
-}
-
-function isOfAnotherPage({ outcome, page }: Shown) {
-  return (
-    outcome.kind === "changed" &&
-    withoutItsFragment(page) !== withoutItsFragment(location.href)
-  );
-}
-
-function sentenceOf(shown: Shown) {
-  const { kind } = shown.outcome;
-  if (shown.isWaiting && gotNoAnswer.has(kind)) return words.sentences.askingOn;
-  return isOfAnotherPage(shown)
-    ? words.sentences.changedElsewhere
-    : words.sentences[kind];
-}
-
 function wordsLeftOf(shown: Shown | undefined) {
-  if (shown === undefined || didWhatWasAsked.has(shown.outcome.kind)) return "";
+  if (shown === undefined || didWhatWasAsked(shown.outcome)) return "";
   return shown.words;
 }
 
-async function tell(message: Message) {
+async function tell(message: MessageOfAPage) {
   return (
-    (await chrome.runtime.sendMessage<Message, Standing | null>(message)) ??
-    undefined
+    (await chrome.runtime.sendMessage<MessageOfAPage, Standing | null>(
+      message,
+    )) ?? undefined
   );
 }
 
@@ -109,6 +71,8 @@ export class Sending {
 
   get hint() {
     if (this.#shown === undefined) return words.hints.pointing;
+    if (this.#shown.outcome.kind === "replaced")
+      return words.sentences.replaced;
     return this.#act() === "stop" ? words.hints.waiting : words.hints.done;
   }
 
@@ -133,6 +97,12 @@ export class Sending {
     this.#show();
   }
 
+  openTheChat() {
+    tell({ kind: "open-the-chat" }).catch(() => {
+      if (isReplaced()) this.#showOfThePage("replaced", "");
+    });
+  }
+
   turnOff() {
     this.#stopFollowing();
   }
@@ -142,29 +112,34 @@ export class Sending {
     const { isWaiting } = this.#shown;
     const act = acts[this.#shown.outcome.kind];
     if (isWaiting) return act === "send" ? "stop" : act;
-    return this.#hasLeftForAnotherTab || isOfAnotherPage(this.#shown)
+    return this.#hasLeftForAnotherTab ||
+      isOfAnotherPage(this.#shown, location.href)
       ? "send"
       : act;
+  }
+
+  #sentence() {
+    if (this.#shown === undefined) return "";
+    return sentenceOf(this.#shown, {
+      address: location.href,
+      hasLeftForAnotherTab: this.#hasLeftForAnotherTab,
+    });
   }
 
   #show() {
     if (!this.#isOpen) return;
     const shown = this.#shown;
-    const text =
-      shown !== undefined && "text" in shown.outcome
-        ? shown.outcome.text
-        : undefined;
     this.#tooltip.show({
-      sentence: shown === undefined ? "" : sentenceOf(shown),
+      sentence: this.#sentence(),
       act: this.#act(),
       isWaiting: shown?.isWaiting === true,
-      text,
+      text: shown && textOf(shown),
     } satisfies Face);
     if (shown !== undefined && endsTheRequest(shown.outcome))
       this.#tellToForget();
   }
 
-  #showOfThePage(kind: KindOfThePage, written: string) {
+  #showOfThePage(kind: EndInThePage, written: string) {
     this.#stopFollowing();
     this.#shown = {
       outcome: { kind },
@@ -210,7 +185,7 @@ export class Sending {
     this.#show();
   }
 
-  async #follow(message: Message) {
+  async #follow(message: MessageOfAPage) {
     const turn = {};
     this.#turn = turn;
     const before = this.#shown;

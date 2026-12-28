@@ -1,0 +1,140 @@
+import { didWhatWasAsked, endsTheRequest } from "pebble/src/ends-of-a-request";
+import { part } from "pebble/src/protocol";
+import { outcome } from "pebble/src/standing";
+import type { Outcome, Standing } from "pebble/src/standing";
+import * as z from "zod/mini";
+
+export type TabId = NonNullable<chrome.tabs.Tab["id"]>;
+
+const sent = z.object({
+  page: z.string(),
+  words: z.string(),
+  part: z.optional(part),
+  textOfThePart: z.optional(z.string()),
+});
+
+export type Sent = z.infer<typeof sent>;
+
+const progress = z.object({
+  server: z.optional(z.string()),
+  isTaken: z.boolean(),
+  answeredAt: z.optional(z.string()),
+  outcome,
+});
+
+export type Progress = z.infer<typeof progress>;
+
+const request = z.object({
+  id: z.string(),
+  conversation: z.string(),
+  sent,
+  progress,
+});
+
+export type Request = z.infer<typeof request>;
+
+const conversation = z.object({
+  value: z.string(),
+  requests: z.array(request),
+  inTheTooltip: z.optional(z.string()),
+});
+
+export type Conversation = z.infer<typeof conversation>;
+
+const goesOn = new Set<Outcome["kind"]>(["sending", "working"]);
+
+const goesOnOnceTaken = new Set<Outcome["kind"]>([
+  "unreachable",
+  "unreadable",
+  "signed-out",
+  "no-access",
+]);
+
+export function keyOfTheConversation(tab: TabId) {
+  return `conversation of the tab ${tab}` as const;
+}
+
+export function keyOfTheDraft(tab: TabId) {
+  return `draft of the tab ${tab}` as const;
+}
+
+export function readConversation(kept: unknown) {
+  return conversation.safeParse(kept).data;
+}
+
+export async function conversationOf(tab: TabId) {
+  const key = keyOfTheConversation(tab);
+  const kept = await chrome.storage.session.get(key);
+  return readConversation(kept[key]);
+}
+
+export function changeTheConversation(
+  tab: TabId,
+  change: (kept: Conversation | undefined) => Conversation | undefined,
+) {
+  const key = keyOfTheConversation(tab);
+  return navigator.locks.request(key, async () => {
+    const changed = change(await conversationOf(tab));
+    if (changed !== undefined)
+      await chrome.storage.session.set({ [key]: changed });
+    return changed;
+  });
+}
+
+export function forgetTheTab(tab: TabId) {
+  const key = keyOfTheConversation(tab);
+  return navigator.locks.request(key, () =>
+    chrome.storage.session.remove([key, keyOfTheDraft(tab)]),
+  );
+}
+
+export function newConversation() {
+  return { value: crypto.randomUUID(), requests: [] } satisfies Conversation;
+}
+
+export function requestIn(
+  kept: Conversation | undefined,
+  id: string | undefined,
+) {
+  return kept?.requests.find((each) => each.id === id);
+}
+
+export function requestsOfTheChat({ value, requests }: Conversation) {
+  return requests.filter((each) => each.conversation === value);
+}
+
+export function standingOf({ sent: { words, page }, progress: now }: Request) {
+  const { kind } = now.outcome;
+  return {
+    outcome: now.outcome,
+    isWaiting: goesOn.has(kind) || (now.isTaken && goesOnOnceTaken.has(kind)),
+    words,
+    page,
+  } satisfies Standing;
+}
+
+function withoutThePart({ page, words, textOfThePart }: Sent) {
+  return { page, words, textOfThePart } satisfies Sent;
+}
+
+function movedOn(before: Request, next: Progress) {
+  if (endsTheRequest(before.progress.outcome)) return before;
+  return {
+    id: before.id,
+    conversation: before.conversation,
+    sent: didWhatWasAsked(next.outcome)
+      ? withoutThePart(before.sent)
+      : before.sent,
+    progress: next,
+  } satisfies Request;
+}
+
+export function withProgress(kept: Conversation, id: string, next: Progress) {
+  return {
+    value: kept.value,
+    inTheTooltip: kept.inTheTooltip,
+    requests: kept.requests.map((each) =>
+      each.id === id ? movedOn(each, next) : each,
+    ),
+  } satisfies Conversation;
+}

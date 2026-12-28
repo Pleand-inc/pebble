@@ -9,6 +9,7 @@ import { words } from "pebble/src/words";
 
 import controls from "pebble/src/controls.css";
 import look from "pebble/src/options.css";
+import ofEachPage from "pebble/src/pages.css";
 
 const { options } = words;
 
@@ -48,7 +49,7 @@ async function disconnectNow() {
   show(undefined, options.disconnected);
 }
 
-document.adoptedStyleSheets = [controls, look].map(sheetOf);
+document.adoptedStyleSheets = [controls, ofEachPage, look].map(sheetOf);
 title.textContent = options.title;
 whatGoesOut.id = "what-goes-out";
 whatGoesOut.textContent = options.whatGoesOut;

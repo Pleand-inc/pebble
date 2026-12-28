@@ -17,7 +17,7 @@ export const answer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed"), text: z.optional(textOfAServer) }),
 ]);
 
-const part = z.object({
+export const part = z.object({
   tag: z.string(),
   attributes: z.record(z.string(), z.string()),
   path: z.array(z.string()),

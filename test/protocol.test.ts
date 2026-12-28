@@ -8,8 +8,21 @@ import {
   startABrowserWithPebble,
 } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
+import {
+  openTheChat,
+  openWithAChat,
+  pressInTheChat,
+  sendInTheChat,
+  untilTheChatTells,
+  writeInTheChat,
+} from "pebble/test/chat-of-pebble";
 import { connect } from "pebble/test/options-of-pebble";
-import { click, pageOf, pressTheButton } from "pebble/test/pebble-in-a-page";
+import {
+  click,
+  pageOf,
+  pressTheActionIn,
+  pressTheButton,
+} from "pebble/test/pebble-in-a-page";
 import {
   openAndSend,
   turnOnAndPick,
@@ -25,6 +38,7 @@ import {
   working,
   writing,
 } from "pebble/test/server-for-pebble";
+import type { Page } from "puppeteer-core";
 import { z } from "zod";
 
 let running: BrowserWithPebble;
@@ -78,22 +92,38 @@ function examplesOf(kind: string, address: string) {
 }
 
 function fieldsOf(value: unknown) {
-  const { part, ...others } = z.looseObject({ part: anyFields }).parse(value);
-  return [Object.keys(others).toSorted(), Object.keys(part).toSorted()];
+  const { part, ...others } = z
+    .looseObject({ part: anyFields.optional() })
+    .parse(value);
+  return {
+    fields: Object.keys(others).toSorted(),
+    fieldsOfThePart: part && Object.keys(part).toSorted(),
+  };
 }
 
 test("protocol: The examples of the document", async () => {
   using server = await startAServer();
   await connect(running, server.address);
-  const [request] = examplesOf("request", server.address);
+  const requests = examplesOf("request", server.address);
   const [question] = examplesOf("question", server.address);
   const answers = examplesOf("answer", server.address);
+  assert.equal(requests.length, 2);
   assert.equal(answers.length, 6);
 
   server.answers(working, answering({ kind: "said", text: "text" }));
   await untilTold(await openAndSend(running), { text: "text" });
-  assert.deepEqual(fieldsOf(server.received[0]?.body), fieldsOf(request));
-  assert.deepEqual(server.received[1]?.body, question);
+  server.answers(working, answering({ kind: "said", text: "text" }));
+  const { chat } = await openWithAChat(running);
+  await sendInTheChat(chat, "words");
+  await untilTheChatTells(chat, [{ text: "text" }]);
+  assert.deepEqual(
+    server.bodiesOfTheSendings().map(fieldsOf),
+    requests.map(fieldsOf),
+  );
+  assert.deepEqual(
+    server.questions().map(({ body }) => body),
+    [question, question],
+  );
 
   for (const example of answers) {
     server.answers(answering(example));
@@ -102,6 +132,87 @@ test("protocol: The examples of the document", async () => {
     await untilTold(page, { sentence: sentenceOfEachKind[kind], text });
     await page.close();
   }
+});
+
+test("protocol: Words about two pages", async () => {
+  using server = await startAServer();
+  await connect(running, server.address);
+  server.answers(answering({ kind: "said", text: "text" }));
+  const { page, chat } = await openWithAChat(running);
+  const address = `${running.addressOf(twoParts)}?category=3#list` as const;
+  await page.goto(address);
+  await writeInTheChat(chat, "one");
+  await chat.keyboard.press("Enter");
+  await chat.keyboard.type("two");
+  await pressInTheChat(chat, "보내기");
+  await untilTheChatTells(chat, [{ text: "text" }]);
+  await page.goto(running.addressOf(twoParts));
+  await page.evaluate(() => history.pushState(null, "", "/after?page=2"));
+  await sendInTheChat(chat, "three");
+  await untilTheChatTells(chat, [{}, { text: "text" }]);
+  assert.deepEqual(
+    server
+      .bodiesOfTheSendings()
+      .map(({ page: about, part, words }) => ({ about, part, words })),
+    [
+      { about: address, part: undefined, words: "one\ntwo" },
+      { about: page.url(), part: undefined, words: "three" },
+    ],
+  );
+  assert.ok(page.url().endsWith("/after?page=2"));
+});
+
+async function sendFromTheTooltip(page: Page) {
+  await turnOnAndPick(running, page);
+  await page.keyboard.type("words");
+  await pressTheButton(page);
+  await untilTold(page, { text: "text" });
+}
+
+test("protocol: The tooltip, the chat and another page", async () => {
+  using server = await startAServer();
+  await connect(running, server.address);
+  server.answers(answering({ kind: "said", text: "text" }));
+  const page = await running.open(twoParts);
+  await sendFromTheTooltip(page);
+  await page.keyboard.press("Escape");
+  const chat = await openTheChat(running, page);
+  await sendInTheChat(chat, "words");
+  await page.goto(running.addressOf(twoParts));
+  await sendFromTheTooltip(page);
+  await pressInTheChat(chat, "새 대화");
+  await untilTheChatTells(chat, []);
+  await sendInTheChat(chat, "words");
+  await writeInTheField(page, "words");
+  await pressTheButton(page);
+  await untilTheChatTells(chat, [{ text: "text" }, { text: "text" }]);
+  await sendFromTheTooltip(await running.open(twoParts));
+
+  const values = server
+    .bodiesOfTheSendings()
+    .map(({ conversation }) => conversation);
+  const [first, , , second, , third] = values;
+  assert.deepEqual(values, [first, first, first, second, second, third]);
+  assert.equal(new Set(values).size, 3);
+});
+
+test("protocol: The same words after a new conversation", async () => {
+  using server = await startAServer();
+  await connect(running, server.address);
+  server.answers(writing("<p>page</p>"));
+  const page = await running.open(twoParts);
+  await pressTheActionIn(page, running.extension);
+  const chat = await openTheChat(running, page);
+  await click(page, "#part");
+  await page.keyboard.type("words");
+  await pressTheButton(page);
+  await untilTold(page, { sentence: unreadable });
+  await pressInTheChat(chat, "새 대화");
+  await untilTheChatTells(chat, []);
+  await pressTheButton(page);
+  await untilReceived(server, 2);
+  const [first, second] = server.bodiesOfTheSendings();
+  assert.deepEqual(second, first);
 });
 
 test("protocol: Words about a link", async () => {

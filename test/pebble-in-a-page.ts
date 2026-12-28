@@ -58,7 +58,7 @@ export async function shownIn(page: Page) {
         ? ""
         : (root.querySelector(selector)?.textContent ?? "");
     return {
-      said: textOf(".hint"),
+      said: textOf(".hint > p"),
       text: textOf(".text"),
       boxOfTheText: boxOf(".text"),
       elementsOfTheText: root.querySelectorAll(".text *").length,
@@ -68,6 +68,7 @@ export async function shownIn(page: Page) {
       pointed: boxOf(".pointed"),
       picked: boxOf(".picked"),
       hint: boxOf(".hint"),
+      buttonOfTheHint: boxOf(".hint button"),
       tooltip: boxOf(".tooltip"),
       field: boxOf("textarea"),
       button: boxOf("button"),

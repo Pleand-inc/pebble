@@ -1,6 +1,6 @@
 # The protocol of pebble
 
-What a server does so that pebble can be used with it. pebble is a browser extension: a person picks a part of the page that is open, writes what to change in it, and pebble sends that to the server whose address the person set. The server makes the change, and pebble shows its answer.
+What a server does so that pebble can be used with it. pebble is a browser extension: a person picks a part of the page that is open and writes what to change in it in a tooltip, or writes about the page as a whole in a chat beside it. pebble sends that to the server whose address the person set. The server makes the change, and pebble shows its answer.
 
 This is version 1. The version is in the path of each request.
 
@@ -19,9 +19,12 @@ This is version 1. The version is in the path of each request.
 
 ### The words of the person
 
+Words about a part, from the tooltip:
+
 ```json request
 {
   "id": "3f6c1f4e-6f0a-4a53-9a52-0f3a8f1f7a10",
+  "conversation": "b1a0c7de-52a4-4c0e-8a5b-6f3f0f5f2f11",
   "page": "https://shop.example/list?category=3",
   "part": {
     "tag": "a",
@@ -36,6 +39,17 @@ This is version 1. The version is in the path of each request.
 }
 ```
 
+Words about the page as a whole, from the chat:
+
+```json request
+{
+  "id": "9d2b7c55-0c1e-4f0b-8f43-2a7f5f1f6b20",
+  "conversation": "b1a0c7de-52a4-4c0e-8a5b-6f3f0f5f2f11",
+  "page": "https://shop.example/list?category=3",
+  "words": "전체를 더 밝게 해 주세요. 이름은 그대로 두세요"
+}
+```
+
 | Field | What it holds |
 | --- | --- |
 | `id` | A UUID that pebble made for this request |
@@ -47,9 +61,9 @@ This is version 1. The version is in the path of each request.
 | `part.text` | The text of the element, cut after 2,000 characters |
 | `part.html` | The outer HTML of the element, cut after 20,000 characters |
 | `words` | What the person wrote |
-| `conversation` | Can be missing. Requests with the same value belong to one conversation |
+| `conversation` | A UUID that pebble made. Requests with the same value belong to one conversation. An earlier pebble of version 1 leaves it out |
 
-pebble always sends a part today, and never a conversation. A server takes a request without the first and with the second, because a later pebble of version 1 sends them.
+One conversation holds what a person sends from one tab, from the tooltip and from the chat, until they begin a new one or close the tab. Its requests can be about different pages. A request can arrive while the server works on an earlier one of the same conversation, and each has an answer of its own.
 
 The same `id` can arrive more than once, when an answer was lost or when the person signed in and sent the words again. A server starts one work for one id. It answers a request that comes again as it answers a question about it, and an answer `signed-out` starts no work.
 
@@ -59,7 +73,7 @@ The same `id` can arrive more than once, when an answer was lost or when the per
 {}
 ```
 
-pebble asks about 2 seconds after each answer `working`, for as long as pebble is on in the tab. When the person closed the tab or turned pebble off, it does not ask, so the server goes on with its work without being asked.
+pebble asks about 2 seconds after each answer `working`, for as long as pebble is on in the tab or the chat of the tab is open. When neither holds, and after the person stopped waiting or began a new conversation, it does not ask, so the server goes on with its work without being asked.
 
 ## The answers
 

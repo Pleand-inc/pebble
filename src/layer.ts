@@ -1,6 +1,7 @@
 import { hasASize, insideOf, placeOfTheTooltip } from "pebble/src/boxes";
 import type { Box } from "pebble/src/boxes";
 import { framesOfAPage } from "pebble/src/frames";
+import { Hint } from "pebble/src/hint";
 import { sheetOf } from "pebble/src/sheets";
 import { Tooltip } from "pebble/src/tooltip";
 
@@ -33,21 +34,20 @@ function homeFor(part: Element | undefined) {
 export class Layer {
   readonly element = document.createElement("div");
   readonly tooltip = new Tooltip();
+  readonly hint = new Hint();
   readonly #root = this.element.attachShadow({ mode: "closed" });
   readonly #covers = partOfTheLayer("covers");
   readonly #pointed = partOfTheLayer("outline pointed");
   readonly #picked = partOfTheLayer("outline picked");
-  readonly #hint = partOfTheLayer("hint");
 
   constructor() {
     this.#root.adoptedStyleSheets = [controls, look].map(sheetOf);
-    this.#hint.role = "status";
     this.#root.append(
       this.#covers,
       this.#pointed,
       this.#picked,
-      this.#hint,
       this.tooltip.element,
+      this.hint.element,
     );
     this.element.popover = "manual";
   }
@@ -69,7 +69,8 @@ export class Layer {
 
   partOfThePageAt({ clientX, clientY }: MouseEvent) {
     const own = this.#root.elementFromPoint(clientX, clientY);
-    if (this.tooltip.element.contains(own)) return undefined;
+    if (this.tooltip.element.contains(own) || this.hint.element.contains(own))
+      return undefined;
     return document
       .elementsFromPoint(clientX, clientY)
       .find((element) => element !== this.element);
@@ -83,11 +84,6 @@ export class Layer {
     putAt(this.#picked, boxOfTheOutline(picked));
     this.#coverTheFrames();
     if (picked !== undefined) this.#putTheTooltipAt(picked);
-  }
-
-  hint(text: string) {
-    this.#hint.hidden = text === "";
-    if (this.#hint.textContent !== text) this.#hint.textContent = text;
   }
 
   #coverTheFrames() {
