@@ -133,7 +133,7 @@ When the pick ends while pebble waits, pebble SHALL go on asking, and the hint S
 
 ### Requirement: A page that is loaded again loses no answer
 
-A request SHALL belong to its tab until its end was shown, and no longer. When pebble is turned on again in that tab, after a press of the action or after a load of a page, it SHALL go on with the request where it stands. Another tab SHALL show nothing of it.
+The tooltip SHALL show a request that was sent from the tooltip of its tab until its end was shown there, and no longer. When pebble is turned on again in that tab, after a press of the action or after a load of a page, it SHALL go on with the request where it stands. The tooltip of another tab SHALL show nothing of it, and no tooltip SHALL show a request that was sent in the chat.
 
 #### Scenario: The server ends while the page is loaded again
 
@@ -160,14 +160,24 @@ A request SHALL belong to its tab until its end was shown, and no longer. When p
 - **WHEN** the server works, and Chrome ends the service worker of pebble
 - **THEN** the questions go on, and the end is shown
 
+#### Scenario: The server works for the chat
+
+- **WHEN** the server works on words of the chat, and the person picks a part, writes and sends
+- **THEN** the hint was the usual one, the tooltip was empty, and the words go out while the server works on the others
+
 ### Requirement: Nobody is signed in
 
-After the answer `signed-out` the tooltip SHALL say `서버에 로그인되어 있지 않아요` with the button `로그인`. Its press SHALL open the address of the sign-in in a new tab right beside the tab of the page. The words SHALL stay, the button SHALL then be `보내기`, and its press SHALL send the same request.
+After the answer `signed-out` the tooltip SHALL say `서버에 로그인되어 있지 않아요` with the button `로그인`. Its press SHALL open the address of the sign-in in a new tab right beside the tab of the page. The words SHALL stay, the tooltip SHALL then say `로그인한 뒤에 다시 보내 주세요` with the button `보내기`, and its press SHALL send the same request. While pebble goes on asking, the press of `로그인` SHALL leave the sentence and the button as they are.
+
+#### Scenario: The sign-in is opened while pebble goes on asking
+
+- **WHEN** the server answered `working` and then `signed-out`, and the person presses `로그인` and comes back without a sign-in
+- **THEN** the tooltip says the first sentence with the button `로그인`
 
 #### Scenario: The person signs in and sends again
 
 - **WHEN** nobody is signed in and the person sends words in the first of three tabs, presses `로그인`, signs in in the new tab, comes back and presses `보내기`
-- **THEN** that sentence is shown first, the new tab is the second one, the server gets the same request a second time, now with the cookie of the person, and its answer is shown
+- **THEN** the first sentence is shown and after the press on `로그인` the second, the new tab is the second one, the server gets the same request a second time, now with the cookie of the person, and its answer is shown
 
 #### Scenario: A sign-in at another origin
 
@@ -223,12 +233,12 @@ When a question gets no answer or one that cannot be read, the tooltip SHALL say
 
 ### Requirement: The tooltip leads to the options
 
-Without a server, and when Chrome no longer gives pebble the access to it, sending SHALL send nothing and SHALL keep the words. The button SHALL be `서버 연결`, and its press SHALL open the options. After the press the button SHALL be `보내기`.
+Without a server, and when Chrome no longer gives pebble the access to it, sending SHALL send nothing and SHALL keep the words. The button SHALL be `서버 연결`, and its press SHALL open the options. After the press the tooltip SHALL say `서버를 연결한 뒤에 다시 보내 주세요` with the button `보내기`. While pebble goes on asking, the press SHALL leave the sentence and the button as they are.
 
 #### Scenario: A server is connected after the words were written
 
 - **WHEN** the person sends words without a server, presses `서버 연결`, connects one in the options, comes back and presses `보내기`
-- **THEN** the words arrive at the server
+- **THEN** that sentence is shown after the press on `서버 연결`, and the words arrive at the server
 
 #### Scenario: The access was taken back
 
@@ -238,7 +248,7 @@ Without a server, and when Chrome no longer gives pebble the access to it, sendi
 #### Scenario: The access is taken back while the server works
 
 - **WHEN** the server works, the person takes the access of pebble back in Chrome, and gives it again in the options
-- **THEN** the tooltip says that sentence with that button and nothing is asked, and then the end is shown without another press in the tooltip
+- **THEN** the tooltip says `서버 접근이 꺼져 있어요` with that button before and after its press and nothing is asked, and then the end is shown without another press in the tooltip
 
 ### Requirement: A request ends with its server
 

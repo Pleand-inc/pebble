@@ -12,12 +12,12 @@ Each request that pebble sends SHALL have the shape that `docs/protocol.md` give
 
 #### Scenario: The examples of the document
 
-- **WHEN** the examples of the document are read, words are sent to a server that first answers `working`, and each example of an answer is given to pebble
-- **THEN** the body of the first request has the fields of the example of a request and no other, that of the second is the example of a question, and each example of an answer is shown as its kind
+- **WHEN** the examples of the document are read, words are sent from the tooltip and in the chat to a server that first answers `working`, and each example of an answer is given to pebble
+- **THEN** the body of the first request of each has the fields of the example of a request of that place and no other, that of the second is the example of a question, and each example of an answer is shown as its kind
 
 ### Requirement: A request says which part and which words
 
-A request SHALL be a `POST` of JSON to `/pebble/v1/requests` with an id of its own, the whole address of the page, the words as they were written, and the part: its tag, its attributes, a path of selectors that leads to it, its text and its outer HTML.
+A request SHALL be a `POST` of JSON to `/pebble/v1/requests` with an id of its own, the whole address of the page and the words as they were written. When it is sent from the tooltip it SHALL hold the part: its tag, its attributes, a path of selectors that leads to it, its text and its outer HTML.
 
 #### Scenario: Words about a link
 
@@ -87,3 +87,26 @@ Until the server ended a request, sending the same words again SHALL send the sa
 
 - **WHEN** the server answers nothing that can be read, the person changes the words and sends, picks another part and sends, gets the answer `failed`, and sends the same words again
 - **THEN** the four requests have four ids, and the third is about the other part
+
+### Requirement: Words of the chat are about the page as a whole
+
+A request that is sent in the chat SHALL hold no part, and SHALL hold the whole address of the page that the tab shows when the person presses `보내기`.
+
+#### Scenario: Words about two pages
+
+- **WHEN** the person sends words of two lines in the chat beside a page whose address has a query and a fragment, opens another page of the site, whose script then changes the address without a load, and sends other words
+- **THEN** the server gets two requests, each with the words as they were written and with the address that the tab showed, and neither has a part
+
+### Requirement: Each request says its conversation
+
+Each request SHALL hold a `conversation`, a UUID that pebble makes. Requests that are sent from one tab SHALL hold the same value, those of the tooltip and those of the chat, until the person begins a new conversation. No two conversations SHALL have the same value. A request that goes out again SHALL keep the value that it had.
+
+#### Scenario: The tooltip, the chat and another page
+
+- **WHEN** the person sends words from the tooltip, then in the chat, opens another page of the site and sends words from the tooltip there, presses `새 대화` and sends words from both, and sends words in another tab
+- **THEN** the first three requests hold one value, the next two another, and the last a third, each of them a UUID
+
+#### Scenario: The same words after a new conversation
+
+- **WHEN** nothing that can be read answers words of the tooltip, and the person presses `새 대화` in the chat and then `보내기` in the tooltip again
+- **THEN** the second request equals the first
