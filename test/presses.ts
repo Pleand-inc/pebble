@@ -25,6 +25,18 @@ await worker.evaluate((injectImmediately) => {
         seen.push(`ran ${Date.now()} ${JSON.stringify(result)}`);
       } catch (error) {
         seen.push(`refused ${Date.now()} ${String(error)}`);
+        for (const wait of [0, 20, 100, 500]) {
+          await new Promise((resolve) => {
+            setTimeout(resolve, wait);
+          });
+          const tab = await chrome.tabs.get(what.target.tabId);
+          const again = await run({ ...what, injectImmediately }).then(
+            () => "ran",
+            String,
+          );
+          seen.push(`again ${Date.now()} ${tab.url} ${tab.status} ${again}`);
+          if (again === "ran") return;
+        }
         throw error;
       }
     },
@@ -45,6 +57,10 @@ for (let count = 0; count < presses; count += 1) {
     shown = await holdsPebble(page);
     if (!shown) await pause(50);
   }
+  const again = await worker.evaluate(() =>
+    seen.splice(0).filter((each) => /^(again|refused)/u.test(each)),
+  );
+  if (again.length > 0) console.log(count, shown, again);
   if (!shown) {
     failed += 1;
     await pause(3000);

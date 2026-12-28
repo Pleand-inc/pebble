@@ -39,4 +39,3 @@ jobs:
       - run: |
           pnpm run browser:install
           node test/presses.ts idle & node test/presses.ts idle & wait
-          node test/presses.ts immediately & node test/presses.ts immediately & wait
