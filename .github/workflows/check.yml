@@ -33,5 +33,7 @@ jobs:
           rustc --version | grep --fixed-strings "rustc $RUST_RELEASE "
           node --version | grep --line-regexp --fixed-strings "v$NODE_RELEASE"
           pnpm --version | grep --line-regexp --fixed-strings "$PNPM_RELEASE"
+      - name: Let the Chrome of the tests start its sandbox
+        run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check

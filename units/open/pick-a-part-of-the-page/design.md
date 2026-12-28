@@ -166,6 +166,7 @@ Non-goals:
 
 - `pnpm run check` runs every check, and the workflow of a pull request runs that script and no other, so that a check that is added to the script is run in both places.
 - The settings of Oxlint and Oxfmt are those of `code-checks`.
+- Before the checks the workflow lifts the limit that Ubuntu 24.04 sets on the namespaces of a program that it has no profile for. A Chrome that was downloaded ends at its start under that limit. Rejected: to start it with `--no-sandbox`, because the tests would then run another browser than the person has.
 
 ## Scenario review
 
