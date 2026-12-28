@@ -6,8 +6,11 @@ import type { Extension, Page } from "puppeteer-core";
 const triesOfAnAssertion = 100;
 const pauseBetweenTries = 50;
 
-export async function eventually(assertion: () => Promise<void>) {
-  for (let tries = 1; tries < triesOfAnAssertion; tries += 1) {
+export async function eventually(
+  assertion: () => Promise<void>,
+  mostTries = triesOfAnAssertion,
+) {
+  for (let tries = 1; tries < mostTries; tries += 1) {
     try {
       await assertion();
       return;
@@ -50,7 +53,18 @@ export async function shownIn(page: Page) {
       const { x, y, width, height } = shown.getBoundingClientRect();
       return { x, y, width, height };
     };
+    const textOf = (selector: string) =>
+      boxOf(selector) === null
+        ? ""
+        : (root.querySelector(selector)?.textContent ?? "");
     return {
+      said: textOf(".hint"),
+      text: textOf(".text"),
+      boxOfTheText: boxOf(".text"),
+      elementsOfTheText: root.querySelectorAll(".text *").length,
+      scrolledInTheText: root.querySelector(".text")?.scrollTop,
+      act: textOf("button"),
+      isWaiting: boxOf("progress") !== null,
       pointed: boxOf(".pointed"),
       picked: boxOf(".picked"),
       hint: boxOf(".hint"),
@@ -158,11 +172,15 @@ export async function click(page: Page, selector: string) {
   await untilDrawn(page);
 }
 
-export async function pressSend(page: Page) {
+export async function pressTheButton(page: Page, count = 1) {
   const shown = await shownIn(page);
   assert.ok(shown?.button, "no button is shown");
   const { x, y } = middleOf(shown.button);
-  await page.mouse.click(x, y);
+  await page.mouse.click(x, y, { count });
+}
+
+export async function pressSend(page: Page) {
+  await pressTheButton(page);
   await untilDrawn(page);
 }
 
@@ -183,7 +201,7 @@ export async function composeALetter(page: Page) {
 }
 
 export function pageOf(body: string, style = "", script = "") {
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>page</title><style>body { margin: 0; font: 16px/1.5 sans-serif } ${style}</style></head><body>${body}<script>${script}</script></body></html>` as const;
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>page</title><style>body { margin: 0; font: 16px/1.5 sans-serif } ${style}</style></head><body>${body}<script>${script}</script></body></html>` as const;
 }
 
 export function listeningTo(kinds: string, target: string) {

@@ -1,41 +1,62 @@
 import { words } from "pebble/src/words";
 
+export type Act = keyof typeof words.acts;
+
+export interface Face {
+  sentence: string;
+  act: Act;
+  isWaiting: boolean;
+  text?: string;
+}
+
+function write(element: HTMLElement, text: string) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
 export class Tooltip {
   readonly element = document.createElement("div");
   readonly #field = document.createElement("textarea");
   readonly #sentence = document.createElement("p");
+  readonly #button = document.createElement("button");
+  readonly #bar = document.createElement("progress");
+  readonly #text = document.createElement("div");
+  readonly #form = document.createElement("form");
 
   constructor() {
-    const form = document.createElement("form");
     const label = document.createElement("label");
     const sending = document.createElement("div");
-    const button = document.createElement("button");
 
     label.id = "name";
     label.htmlFor = "words";
     label.textContent = words.field;
     this.#field.id = "words";
+    this.#sentence.id = "sentence";
     this.#sentence.role = "status";
-    button.textContent = words.send;
+    this.#bar.setAttribute("aria-labelledby", this.#sentence.id);
+    this.#text.className = "text";
+    this.#text.role = "status";
+    this.#text.tabIndex = 0;
     sending.className = "sending";
-    sending.append(this.#sentence, button);
-    form.append(label, this.#field, sending);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.#send();
-    });
+    sending.append(this.#sentence, this.#button);
+    this.#form.append(label, this.#field, sending, this.#text);
 
     this.element.className = "tooltip";
     this.element.role = "dialog";
     this.element.setAttribute("aria-labelledby", label.id);
     this.element.hidden = true;
-    this.element.append(form);
+    this.element.append(this.#bar, this.#form);
   }
 
-  open() {
+  whenPressed(press: (written: string) => void) {
+    this.#form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      press(this.#field.value);
+    });
+  }
+
+  open(written: string) {
     this.element.hidden = false;
-    this.takeTheSentenceBack();
-    this.focus();
+    this.write(written);
   }
 
   close() {
@@ -43,20 +64,24 @@ export class Tooltip {
     this.#field.value = "";
   }
 
+  write(written: string) {
+    if (this.#field.value !== written) this.#field.value = written;
+  }
+
+  show({ sentence, act, isWaiting, text = "" }: Face) {
+    write(this.#sentence, sentence);
+    write(this.#button, words.acts[act]);
+    write(this.#text, text);
+    this.#text.hidden = text === "";
+    this.#bar.hidden = !isWaiting;
+    this.#field.readOnly = act === "stop";
+  }
+
   focus() {
     this.#field.focus({ preventScroll: true });
   }
 
-  takeTheSentenceBack() {
-    this.#sentence.textContent = "";
-  }
-
-  #send() {
-    if (this.#field.value.trim() === "") {
-      this.#sentence.textContent = words.withoutWords;
-      this.focus();
-      return;
-    }
-    this.#sentence.textContent = words.withoutAServer;
+  hasTheFocusOnItsButton() {
+    return this.#button.matches(":focus");
   }
 }

@@ -4,9 +4,12 @@ import { join } from "node:path";
 import { build } from "rolldown";
 import type { LogLevel, LogOrStringHandler, RolldownLog } from "rolldown";
 
-const manifest = "manifest.json";
+const copied = [
+  { name: "manifest.json", source: "manifest.json" },
+  { name: "options.html", source: "src/options.html" },
+] as const;
 
-const scripts = ["background", "page"] as const;
+const scripts = ["background", "options", "page"] as const;
 
 function endAtAnImportThatIsNotThere(
   level: LogLevel,
@@ -31,7 +34,10 @@ async function scriptOf(source: string) {
 
 export async function buildTheExtension(repository: string, folder: string) {
   const files = [
-    { name: manifest, text: readFileSync(join(repository, manifest), "utf8") },
+    ...copied.map(({ name, source }) => ({
+      name,
+      text: readFileSync(join(repository, source), "utf8"),
+    })),
     ...(await Promise.all(
       scripts.map(async (name) => ({
         name: `${name}.js` as const,
