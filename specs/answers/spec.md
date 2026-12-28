@@ -8,7 +8,7 @@ What the person sees after words were sent, until the server ended the request.
 
 ### Requirement: An answer that did what was asked empties the field
 
-After the answer `said` the tooltip SHALL say `서버가 답했어요`, and after `changed` it SHALL say `바꿨어요. 새로고침하면 보여요`, each with the text of the server when it holds one. The sentence and the text SHALL have the role `status`. The field SHALL be empty and take new words.
+After the answer `said` the tooltip SHALL say `서버가 답했어요`, and after `changed` without `see` it SHALL say `바꿨어요. 새로고침하면 보여요`, each with the text of the server when it holds one. The sentence and the text SHALL have the role `status`. The field SHALL be empty and take new words.
 
 #### Scenario: The server said something
 
@@ -22,7 +22,7 @@ After the answer `said` the tooltip SHALL say `서버가 답했어요`, and afte
 
 ### Requirement: The person loads the changed page again
 
-After the answer `changed` the button SHALL be `새로고침`, and its press SHALL load the page again. pebble SHALL not load the page without a press.
+After the answer `changed` without `see` the button SHALL be `새로고침`, and its press SHALL load the page again. pebble SHALL not load the page without a press.
 
 #### Scenario: A press on the button of a changed page
 
@@ -36,7 +36,12 @@ After the answer `changed` the button SHALL be `새로고침`, and its press SHA
 
 ### Requirement: A change of another page is told as such
 
-When the answer `changed` is shown on another page than the one that the words were about, the tooltip SHALL say `바꿨어요. 보낸 페이지를 열면 보여요` with the button `보내기`.
+When the answer `changed` without `see` is shown on another page than the one that the request was about, the tooltip SHALL say `바꿨어요. 보낸 페이지를 열면 보여요` with the button `보내기`.
+
+#### Scenario: The person went on to another page after a press
+
+- **WHEN** the server works on an offer that the person pressed in the tooltip, the person opens another page in the tab, the server answers `changed`, and the person turns pebble on there and picks a part
+- **THEN** the tooltip shows that sentence and the button `보내기`
 
 #### Scenario: The person went on to another page
 
@@ -45,7 +50,7 @@ When the answer `changed` is shown on another page than the one that the words w
 
 ### Requirement: An answer that did not do it keeps the words
 
-After the answer `not-allowed` the tooltip SHALL say `이 변경을 할 권한이 없어요`, and after `failed` it SHALL say `처리하지 못했어요. 잠시 뒤에 다시 보내 주세요`, each with the text of the server when it holds one. The words SHALL stay in the field, and the button SHALL be `보내기`.
+After the answer `not-allowed` to words the tooltip SHALL say `이 변경을 할 권한이 없어요`, and after `failed` it SHALL say `처리하지 못했어요. 잠시 뒤에 다시 보내 주세요`, each with the text of the server when it holds one. The words SHALL stay in the field, and the button SHALL be `보내기`.
 
 #### Scenario: The person may not do this
 
@@ -167,7 +172,7 @@ The tooltip SHALL show a request that was sent from the tooltip of its tab until
 
 ### Requirement: Nobody is signed in
 
-After the answer `signed-out` the tooltip SHALL say `서버에 로그인되어 있지 않아요` with the button `로그인`. Its press SHALL open the address of the sign-in in a new tab right beside the tab of the page. The words SHALL stay, the tooltip SHALL then say `로그인한 뒤에 다시 보내 주세요` with the button `보내기`, and its press SHALL send the same request. While pebble goes on asking, the press of `로그인` SHALL leave the sentence and the button as they are.
+After the answer `signed-out` the tooltip SHALL say `서버에 로그인되어 있지 않아요` with the button `로그인`. Its press SHALL open the address of the sign-in in a new tab right beside the tab of the page. When the answer was to words, they SHALL stay, the tooltip SHALL then say `로그인한 뒤에 다시 보내 주세요` with the button `보내기`, and its press SHALL send the same request. While pebble goes on asking, the press of `로그인` SHALL leave the sentence and the button as they are.
 
 #### Scenario: The sign-in is opened while pebble goes on asking
 
