@@ -60,7 +60,8 @@ Non-goals:
 ### pebble asks for one origin, with its port
 
 - `optional_host_permissions` names `https://*/*`, `http://localhost/*` and `http://127.0.0.1/*`. What is asked is the origin of the server with its port, `https://example.com:443/*` for `https://example.com`.
-- Reason: a pattern without a port is for every port of the host.
+- Reason: a pattern without a port is for every port of the host ([Match patterns](https://developer.chrome.com/docs/extensions/develop/concepts/match-patterns)). An access that is asked for with its port stays with it: after a press of `연결` for `http://localhost:50900`, `permissions.getAll` gave `http://localhost:50900/*`, `permissions.contains` said no to `http://localhost/*` and to another port, and a request to another port failed.
+- Each access that is no longer needed is given back by itself, and one that Chrome does not take back is left. Reason: `permissions.remove` fails for a host that the manifest holds. The manifest of pebble holds none, but a build that someone makes to try pebble with a server may, and a failure there would hide that the server is connected.
 - An address with `*` in its host is refused, because a URL may hold one, and the pattern made from it would be for every site.
 - `http` is taken for `localhost` and `127.0.0.1` alone, because words and cookies would else go over the network unencrypted.
 
@@ -147,6 +148,8 @@ Non-goals:
 
 - The tests grant the hosts before, on `chrome://extensions`, and `permissions.request` then gives the access without its question. What is asked for is seen by the access that pebble has afterwards.
 - For a person who refuses, the test puts a function that answers `false` in the place of `permissions.request`. The question of Chrome itself is seen by nobody in a test.
+- One test loads a build whose manifest holds the host of the server. Chrome then has the access from the start, and nothing is granted before.
+- A browser that is started again by the tests installs the folder anew, and Chrome gives a new installation no access. The test of a browser that starts again shows that the address stays, and not that the access does.
 
 ### What the review of the scenarios opened
 
@@ -205,7 +208,7 @@ Dropped:
 - `sending SHALL send nothing` without a server: `Words are sent` in `tooltip` shows it.
 - An extension that is updated or loaded again, beside one that is removed: the sentence treats the three alike, and the script in the page meets the same refusal of Chrome in each.
 
-Not searched: what the table above and the list under `Asked` added.
+Not searched: what the table above and the list under `Asked` added, and the sentence on an access that Chrome does not take back, with its scenario `A manifest that holds the host of the server`. That sentence came after the review, from a build that was tried with a host in its manifest. It was read once against its scenario: both halves of it, connecting and clearing, are shown there.
 
 ## The questions of the levels
 

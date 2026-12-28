@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 
 import { buildTheExtension } from "pebble/scripts/build-the-extension";
 import {
+  letChromeGrantWithoutAQuestion,
   loadPebble,
   repository,
   startABrowserWithPebble,
@@ -95,11 +96,8 @@ test("connecting: The browser starts again", async () => {
   await buildTheExtension(repository, folder);
   try {
     const first = await loadPebble(folder, profile);
-    const options = await openTheOptions(first);
-    await options.evaluate(() =>
-      Object.assign(chrome.permissions, { request: async () => true }),
-    );
-    await connectIn(options, "https://example.com");
+    await letChromeGrantWithoutAQuestion(first.browser, first.extension);
+    await connectIn(await openTheOptions(first), "https://example.com");
     await first.browser.close();
 
     const second = await loadPebble(folder, profile);
@@ -168,6 +166,36 @@ test("connecting: The person refuses the access", async () => {
   assert.deepEqual(await page.evaluate("asked"), ["https://example.org:443/*"]);
   assert.equal(await addressKeptBy(running), "https://example.com");
   assert.deepEqual(await accessIn(page), access);
+});
+
+test("connecting: A manifest that holds the host of the server", async () => {
+  using server = await startAServer();
+  const holding = await startABrowserWithPebble(["http://127.0.0.1/*"]);
+  try {
+    server.answers(answering({ kind: "said", text: "text" }));
+    await holding.browser.setCookie({
+      name: "person",
+      value: "one",
+      domain: "127.0.0.1",
+      httpOnly: true,
+    });
+    const options = await openTheOptions(holding);
+    await connectIn(options, server.address);
+    await untilTold(await openAndSend(holding), { text: "text" });
+    assert.equal(server.sendings()[0]?.words, "words");
+    const { cookie, origin } = server.received[0]?.headers ?? {};
+    assert.equal(cookie, "person=one");
+    assert.equal(origin, `chrome-extension://${holding.extension.id}`);
+
+    await press(options, "연결 해제");
+    await untilTheOptionsSay(options, cleared);
+    await untilTold(await openAndSend(holding), {
+      sentence: "연결된 서버가 없어서 보내지 못했어요",
+    });
+    assert.equal(server.received.length, 1);
+  } finally {
+    await holding.close();
+  }
 });
 
 test("connecting: The address is cleared", async () => {

@@ -41,7 +41,7 @@ An address SHALL be taken when it is of `https`, or of `http` on the host `local
 
 ### Requirement: pebble has access to the origin of its server alone
 
-At the press of `연결`, pebble SHALL ask Chrome for the access to the origin of the address, with its port, and for nothing else. It SHALL give the access to an origin back when that origin is no longer its server.
+At the press of `연결`, pebble SHALL ask Chrome for the access to the origin of the address, with its port, and for nothing else. It SHALL give the access to an origin back when that origin is no longer its server. An access that Chrome does not take back, as one that a manifest holds, SHALL keep the person neither from connecting a server nor from clearing it.
 
 #### Scenario: The access of a server that is changed
 
@@ -52,6 +52,11 @@ At the press of `연결`, pebble SHALL ask Chrome for the access to the origin o
 
 - **WHEN** a server is connected, the person connects another one, and refuses the access that Chrome asks about
 - **THEN** the options say `접근을 허용하지 않아서 연결하지 못했어요`, and the server and the access are those of before
+
+#### Scenario: A manifest that holds the host of the server
+
+- **WHEN** pebble is loaded with a manifest that holds the host of the server without a port, and the person connects the server, sends words, presses `연결 해제` and sends words again
+- **THEN** the options say that the server is connected, the first words arrive with the cookie of the person and the origin of the extension and are answered, the options say that the connection was ended, and the second words go nowhere
 
 ### Requirement: The person can clear the address
 

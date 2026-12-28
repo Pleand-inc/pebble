@@ -29,7 +29,9 @@ function accessTo(server: string) {
 async function giveBackTheAccessBut(kept: string | undefined) {
   const { origins = [] } = await chrome.permissions.getAll();
   const others = origins.filter((origin) => origin !== kept);
-  if (others.length > 0) await chrome.permissions.remove({ origins: others });
+  await Promise.allSettled(
+    others.map((origin) => chrome.permissions.remove({ origins: [origin] })),
+  );
 }
 
 export async function currentServer() {

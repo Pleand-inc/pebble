@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { OutgoingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,6 +9,7 @@ import { browserOfTheTests } from "pebble/scripts/browser-of-the-tests";
 import { buildTheExtension } from "pebble/scripts/build-the-extension";
 import puppeteer, { TargetType } from "puppeteer-core";
 import type { Browser, Extension } from "puppeteer-core";
+import { z } from "zod";
 
 export const repository = join(import.meta.dirname, "..");
 
@@ -78,7 +79,18 @@ export async function inTheSettingsOfChrome(browser: Browser, calls: string[]) {
   await page.close();
 }
 
-function letChromeGrantWithoutAQuestion(browser: Browser, { id }: Extension) {
+function holdInTheManifest(folder: string, hosts: string[]) {
+  const file = join(folder, "manifest.json");
+  const manifest = z
+    .looseObject({})
+    .parse(JSON.parse(readFileSync(file, "utf8")));
+  writeFileSync(file, JSON.stringify({ ...manifest, host_permissions: hosts }));
+}
+
+export function letChromeGrantWithoutAQuestion(
+  browser: Browser,
+  { id }: Extension,
+) {
   return inTheSettingsOfChrome(
     browser,
     hostsOfTheServers.map(
@@ -88,7 +100,7 @@ function letChromeGrantWithoutAQuestion(browser: Browser, { id }: Extension) {
   );
 }
 
-export async function startABrowserWithPebble() {
+export async function startABrowserWithPebble(hostsOfTheManifest?: string[]) {
   await using starting = new AsyncDisposableStack();
   const temporary = mkdtempSync(join(tmpdir(), "pebble-"));
   starting.defer(() => {
@@ -96,6 +108,8 @@ export async function startABrowserWithPebble() {
   });
   const folder = join(temporary, "extension");
   await buildTheExtension(repository, folder);
+  if (hostsOfTheManifest !== undefined)
+    holdInTheManifest(folder, hostsOfTheManifest);
 
   const { pages, server } = servePages();
   starting.defer(() => {
@@ -116,7 +130,8 @@ export async function startABrowserWithPebble() {
   );
   starting.defer(() => browser.close());
   await untilTheActionIsHeard(browser, extension);
-  await letChromeGrantWithoutAQuestion(browser, extension);
+  if (hostsOfTheManifest === undefined)
+    await letChromeGrantWithoutAQuestion(browser, extension);
 
   const serve = (html: string, headers: OutgoingHttpHeaders = {}) => {
     const path = `/${pages.size}` as const;
