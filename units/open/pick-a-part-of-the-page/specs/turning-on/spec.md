@@ -38,7 +38,7 @@ pebble SHALL be off in a tab after its page is loaded again or another page is o
 
 ### Requirement: The action tells when pebble cannot be turned on
 
-When the browser refuses pebble a page, the action SHALL show the mark `!` and the title `이 페이지에서는 켤 수 없어요` in that tab, until another page is opened in the tab.
+When the browser refuses pebble a page, the action SHALL show the mark `!` and the title `이 페이지에서 켜지 못했어요` in that tab, until another page is opened in the tab or a later press turns pebble on there.
 
 #### Scenario: A page of the browser itself
 
@@ -49,3 +49,8 @@ When the browser refuses pebble a page, the action SHALL show the mark `!` and t
 
 - **WHEN** the person presses the action on a page of `chrome://`, goes to another tab and back, and then opens a page of a site in that tab
 - **THEN** the action shows the mark until that page is opened, and then no mark and the title `pebble`
+
+#### Scenario: Another page opens at the press
+
+- **WHEN** the person presses the action, a page of another site opens in the tab before pebble reached the page of the press, and the person presses the action again
+- **THEN** after the first press the action shows the mark and that title and nothing is outlined, and after the second the part under the pointer is outlined and the action shows no mark and the title `pebble`

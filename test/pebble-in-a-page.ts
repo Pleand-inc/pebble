@@ -85,13 +85,52 @@ export function holdsPebble(page: Page) {
   );
 }
 
+export async function workerOf(extension: Extension) {
+  const [worker] = await extension.workers();
+  assert.ok(worker, "the service worker does not run");
+  return worker;
+}
+
+export async function actionIn(page: Page, extension: Extension) {
+  await page.bringToFront();
+  const worker = await workerOf(extension);
+  return worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      lastFocusedWindow: true,
+    });
+    const tabId = tab?.id;
+    if (tabId === undefined) throw new Error("no tab is active");
+    return {
+      tabId,
+      mark: await chrome.action.getBadgeText({ tabId }),
+      title: await chrome.action.getTitle({ tabId }),
+    };
+  });
+}
+
+const pressesUntilChromeTakesOne = 5;
+
 export async function pressTheActionIn(page: Page, extension: Extension) {
   await page.bringToFront();
   const before = await holdsPebble(page);
-  await extension.triggerAction(page);
-  await eventually(async () => {
-    assert.equal(await holdsPebble(page), !before);
-  });
+  const worker = await workerOf(extension);
+  for (let count = 0; count < pressesUntilChromeTakesOne; count += 1) {
+    await extension.triggerAction(page);
+    await eventually(async () => {
+      const isAnswered =
+        (await holdsPebble(page)) !== before ||
+        (await actionIn(page, extension)).mark === "!";
+      assert.ok(isAnswered, "the press of the action was not answered");
+    });
+    if ((await holdsPebble(page)) !== before) break;
+    const { tabId } = await actionIn(page, extension);
+    await worker.evaluate(
+      (id) => chrome.action.setBadgeText({ tabId: id, text: "" }),
+      tabId,
+    );
+  }
+  assert.equal(await holdsPebble(page), !before);
   await untilDrawn(page);
 }
 

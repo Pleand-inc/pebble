@@ -36,6 +36,4 @@ jobs:
       - name: Let the Chrome of the tests start its sandbox
         run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm install --frozen-lockfile
-      - run: |
-          pnpm run browser:install
-          node test/presses.ts idle & node test/presses.ts idle & wait
+      - run: pnpm run check

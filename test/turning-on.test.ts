@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import {
+  actionIn,
   boxIn,
   click,
   eventually,
@@ -12,6 +13,7 @@ import {
   pointAt,
   pressTheActionIn,
   shownIn,
+  workerOf,
 } from "pebble/test/pebble-in-a-page";
 import type { Page } from "puppeteer-core";
 
@@ -32,35 +34,35 @@ async function outlinedIn(page: Page) {
   return (await shownIn(page))?.pointed;
 }
 
-async function actionIn(page: Page) {
-  await page.bringToFront();
-  const [worker] = await running.extension.workers();
-  assert.ok(worker, "the service worker does not run");
-  return worker.evaluate(async () => {
-    const [tab] = await chrome.tabs.query({
-      active: true,
-      lastFocusedWindow: true,
-    });
-    const tabId = tab?.id;
-    if (tabId === undefined) throw new Error("no tab is active");
-    return {
-      mark: await chrome.action.getBadgeText({ tabId }),
-      title: await chrome.action.getTitle({ tabId }),
-    };
+const refused = { mark: "!", title: "이 페이지에서 켜지 못했어요" };
+const usual = { mark: "", title: "pebble" };
+
+function assertThatTheActionShows(page: Page, expected: typeof usual) {
+  return eventually(async () => {
+    const { mark, title } = await actionIn(page, running.extension);
+    assert.deepEqual({ mark, title }, expected);
   });
 }
-
-const refused = { mark: "!", title: "이 페이지에서는 켤 수 없어요" };
-const usual = { mark: "", title: "pebble" };
 
 async function pressOnAPageOfTheBrowser() {
   const page = await running.browser.newPage();
   await page.goto("chrome://version");
   await running.extension.triggerAction(page);
-  await eventually(async () => {
-    assert.deepEqual(await actionIn(page), refused);
-  });
+  await assertThatTheActionShows(page, refused);
   return page;
+}
+
+async function holdTheNextPress() {
+  const worker = await workerOf(running.extension);
+  await worker.evaluate(`{
+    const run = chrome.scripting.executeScript;
+    chrome.scripting.executeScript = async (what) => {
+      chrome.scripting.executeScript = run;
+      await new Promise((resolve) => { globalThis.letItGo = resolve; });
+      return run(what);
+    };
+  }`);
+  return () => eventually(() => worker.evaluate("letItGo()").then(() => {}));
 }
 
 test("turning-on: A press on a page", async () => {
@@ -131,15 +133,29 @@ test("turning-on: A page of the browser itself", async () => {
   const refusedPage = await pressOnAPageOfTheBrowser();
   const page = await running.open(pageWithAPart);
   await pressTheActionIn(page, running.extension);
-  assert.deepEqual(await actionIn(page), usual);
-  assert.deepEqual(await actionIn(refusedPage), refused);
+  await assertThatTheActionShows(page, usual);
+  await assertThatTheActionShows(refusedPage, refused);
 });
 
 test("turning-on: Another page after a refused one", async () => {
   const page = await pressOnAPageOfTheBrowser();
   const other = await running.open(pageWithAPart);
-  assert.deepEqual(await actionIn(other), usual);
-  assert.deepEqual(await actionIn(page), refused);
+  await assertThatTheActionShows(other, usual);
+  await assertThatTheActionShows(page, refused);
   await page.goto(running.addressOf(pageWithAPart));
-  assert.deepEqual(await actionIn(page), usual);
+  await assertThatTheActionShows(page, usual);
+});
+
+test("turning-on: Another page opens at the press", async () => {
+  const page = await running.open(pageWithAPart);
+  const letThePressGo = await holdTheNextPress();
+  await running.extension.triggerAction(page);
+  await page.goto(running.addressAtAnotherSiteOf(pageWithAPart));
+  await letThePressGo();
+  await assertThatTheActionShows(page, refused);
+  assert.equal(await outlinedIn(page), undefined);
+
+  await pressTheActionIn(page, running.extension);
+  assert.deepEqual(await outlinedIn(page), await boxIn(page, "#part"));
+  await assertThatTheActionShows(page, usual);
 });

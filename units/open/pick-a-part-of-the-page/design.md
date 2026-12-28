@@ -147,6 +147,9 @@ Non-goals:
 ### A press on a page that is refused is told at the action
 
 - Reason: pebble has no other place there, and a press that does nothing looks like a fault.
+- The title says that pebble did not turn on, and not that it cannot. Chrome also refuses a press that comes while a page opens: the grant of `activeTab` goes with the page before, and pebble cannot tell this refusal from that of a page of the browser. The next press gets a new grant.
+- Rejected: to ask again after a refusal. Four more calls within about 600 milliseconds of a refused one were refused as well, in each of the five records of it that were read, while a second press worked.
+- On the runner of GitHub, 12 of 800 presses that a test made right after the load of a page were refused in this way. So the tests press again where the action shows the mark, up to five times.
 
 ### The outline has a light and a dark line
 
@@ -228,7 +231,7 @@ Dropped:
 
 - none
 
-Not searched: the scenarios and the sentences of the table above.
+Not searched: the scenarios and the sentences of the table above, and `Another page opens at the press`, which was written after the first run on the runner of GitHub showed that refusal.
 
 ## The questions of the levels
 
