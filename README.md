@@ -1,19 +1,32 @@
 # pebble
 
-A browser extension that edits the page that is open. A person turns it on for a tab, picks an element of the page by pointing at it, and changes the element in a panel beside the page. It works without a server, and a person who has one sets its address.
+A browser extension to change the page that is open: a person points at a part of the page and says what to change.
 
-Nothing of it is built yet.
+What it does now: a press on its action turns it on for that tab. The part under the pointer is outlined, and a click picks it and opens a tooltip with a field for what to change. Escape goes back by one step, and a second press on the action turns pebble off. Sending goes nowhere yet, and the tooltip says so.
+
+It asks for no access to a site, and reaches a page only after a press on its action there.
 
 The specs are in `specs/`, one folder a part, and a change to them is a unit in `units/`, kept with `spec-units`.
 
-## Checks
+## Try it
+
+It needs Node 26, pnpm and Chrome 123 or later.
 
 ```sh
 git submodule update --init
 pnpm install
-pnpm run specs:check
-pnpm run comments:check
+pnpm run build
 ```
+
+The build writes the folder `dist`. Open `chrome://extensions`, turn on the developer mode, press "Load unpacked" and choose that folder.
+
+## Checks
+
+```sh
+pnpm run check
+```
+
+It runs every check. It needs Rust, and it downloads the Chrome that the tests start into `~/.cache/puppeteer`.
 
 ## Licence
 

@@ -1,0 +1,39 @@
+name: check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  RUST_RELEASE: 1.100.1
+  NODE_RELEASE: 26.15.0
+  PNPM_RELEASE: 12.26.0
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+      - name: Put Rust on the runner
+        run: |
+          rustup toolchain install "$RUST_RELEASE" --profile minimal
+          rustup default "$RUST_RELEASE"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_RELEASE }}
+      - name: Put pnpm on the runner
+        run: npm install --global "pnpm@$PNPM_RELEASE"
+      - name: Fail when a tool is not at its release
+        run: |
+          rustc --version | grep --fixed-strings "rustc $RUST_RELEASE "
+          node --version | grep --line-regexp --fixed-strings "v$NODE_RELEASE"
+          pnpm --version | grep --line-regexp --fixed-strings "$PNPM_RELEASE"
+      - name: Let the Chrome of the tests start its sandbox
+        run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check

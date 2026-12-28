@@ -1,0 +1,45 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { build } from "rolldown";
+import type { LogLevel, LogOrStringHandler, RolldownLog } from "rolldown";
+
+const manifest = "manifest.json";
+
+const scripts = ["background", "page"] as const;
+
+function endAtAnImportThatIsNotThere(
+  level: LogLevel,
+  log: RolldownLog,
+  handle: LogOrStringHandler,
+) {
+  handle(log.code === "UNRESOLVED_IMPORT" ? "error" : level, log);
+}
+
+async function scriptOf(source: string) {
+  const {
+    output: [script],
+  } = await build({
+    input: source,
+    moduleTypes: { ".css": "text" },
+    onLog: endAtAnImportThatIsNotThere,
+    write: false,
+    output: { format: "iife" },
+  });
+  return script.code;
+}
+
+export async function buildTheExtension(repository: string, folder: string) {
+  const files = [
+    { name: manifest, text: readFileSync(join(repository, manifest), "utf8") },
+    ...(await Promise.all(
+      scripts.map(async (name) => ({
+        name: `${name}.js` as const,
+        text: await scriptOf(join(repository, "src", `${name}.ts`)),
+      })),
+    )),
+  ];
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  for (const { name, text } of files) writeFileSync(join(folder, name), text);
+}
