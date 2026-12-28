@@ -73,6 +73,14 @@ const sent = z.object({
   words: z.string(),
 });
 
+const anySent = z.strictObject({
+  id: z.uuid(),
+  conversation: z.uuid(),
+  page: z.string(),
+  part: sent.shape.part.optional(),
+  words: z.string(),
+});
+
 const pathOfTheProtocol = "/pebble";
 const pathOfTheRequests = "/pebble/v1/requests";
 
@@ -130,6 +138,10 @@ export async function startAServer() {
       received
         .filter(({ path }) => path === pathOfTheRequests)
         .map(({ body }) => sent.parse(body)),
+    bodiesOfTheSendings: () =>
+      received
+        .filter(({ path }) => path === pathOfTheRequests)
+        .map(({ body }) => anySent.parse(body)),
     questions: () => received.filter(({ path }) => path !== pathOfTheRequests),
     close() {
       server.closeAllConnections();
@@ -142,3 +154,31 @@ export async function startAServer() {
 }
 
 export type ServerForPebble = Awaited<ReturnType<typeof startAServer>>;
+
+const namesItsWords = z.object({
+  id: z.string().default(""),
+  words: z.string().default(""),
+});
+
+export function answeringEach(replies: Record<string, Reply>) {
+  const wordsOf = new Map<string, string>();
+  return ((response, received) => {
+    const { id, words } = namesItsWords.parse(received.body);
+    if (words !== "") wordsOf.set(id, words);
+    const [idInThePath = ""] = received.path.split("/").slice(-1);
+    const asked = words === "" ? wordsOf.get(idInThePath) : words;
+    const reply = replies[asked ?? ""] ?? silent;
+    return reply(response, received);
+  }) satisfies Reply;
+}
+
+export function signedInOr(server: ServerForPebble, reply: Reply) {
+  const signIn = `${server.address}/login` as const;
+  const toNobody = answering({ kind: "signed-out", signIn });
+  return ((response, received) => {
+    const { cookie = "" } = received.headers;
+    return cookie.includes(server.cookie)
+      ? reply(response, received)
+      : toNobody(response);
+  }) satisfies Reply;
+}

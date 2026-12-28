@@ -11,6 +11,7 @@ export const outcome = z.discriminatedUnion("kind", [
       "no-server",
       "no-access",
       "disconnected",
+      "stopped",
     ]),
   }),
 ]);
@@ -24,11 +25,29 @@ export interface Standing {
   page: string;
 }
 
-export const message = z.discriminatedUnion("kind", [
+export const messageOfAPage = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("send"), words: z.string(), picked }),
   z.object({
-    kind: z.literal(["look", "go-on", "forget", "sign-in", "connect"]),
+    kind: z.literal([
+      "look",
+      "go-on",
+      "forget",
+      "sign-in",
+      "connect",
+      "open-the-chat",
+    ]),
   }),
 ]);
 
-export type Message = z.infer<typeof message>;
+export type MessageOfAPage = z.infer<typeof messageOfAPage>;
+
+export const messageOfTheChat = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("send"), words: z.string() }),
+  z.object({
+    kind: z.literal(["go-on", "stop", "send-again", "sign-in"]),
+    id: z.string(),
+  }),
+  z.object({ kind: z.literal(["connect", "begin-anew"]) }),
+]);
+
+export type MessageOfTheChat = z.infer<typeof messageOfTheChat>;

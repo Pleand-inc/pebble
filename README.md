@@ -4,6 +4,8 @@ A browser extension to change the page that is open: a person points at a part o
 
 What it does now: a press on its action turns it on for that tab. The part under the pointer is outlined, and a click picks it and opens a tooltip with a field for what to change. Escape goes back by one step, and a second press on the action turns pebble off. The words go to the server whose address the person set, with what the picked part is, and the tooltip shows what the server answers.
 
+While pebble is on, the button "채팅 열기" at the lower edge of the page opens a chat beside it, for words about the page as a whole. It stays when the page is loaded again and when another page is opened in the tab. What is sent from the tooltip stands in it too.
+
 pebble brings no server of its own. [The protocol](docs/protocol.md) says what a server does so that pebble can be used with it.
 
 At the install it asks for no access to a site, and it reaches a page only after a press on its action there. When the person connects a server, Chrome asks them for the access to that one origin.
@@ -22,7 +24,7 @@ pnpm run build
 
 The build writes the folder `dist`. Open `chrome://extensions`, turn on the developer mode, press "Load unpacked" and choose that folder.
 
-To set the address of the server, press the right mouse button on the action of pebble and choose the options. The button "서버 연결" of the tooltip opens them too.
+To set the address of the server, press the right mouse button on the action of pebble and choose the options. The button "서버 연결" of the tooltip and of the chat opens them too.
 
 The id of the extension is `ghokpeoahgbjhdfhkehgmcejhlfcobbi` wherever the folder is loaded. It comes from the field `key` of `manifest.json`, which holds a public key and no secret. An upload to the store brings a key of the store.
 

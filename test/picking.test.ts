@@ -3,7 +3,9 @@ import { after, before, test } from "node:test";
 
 import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
+import { openTheChat } from "pebble/test/chat-of-pebble";
 import { contrastOf } from "pebble/test/contrast";
+import { connect } from "pebble/test/options-of-pebble";
 import {
   assertPicked,
   boxIn,
@@ -21,6 +23,12 @@ import {
   styleIn,
   untilDrawn,
 } from "pebble/test/pebble-in-a-page";
+import {
+  openAndSend,
+  untilTheHintSays,
+  untilTold,
+} from "pebble/test/sending-in-a-page";
+import { startAServer, working } from "pebble/test/server-for-pebble";
 import type { Page } from "puppeteer-core";
 
 let running: BrowserWithPebble;
@@ -487,11 +495,47 @@ test("picking: The place of the hint", async () => {
   const page = await openWithPebbleOn(pageOf('<p id="part">part</p>'));
   for (const width of [1000, 320]) {
     await page.setViewport({ width, height: 800 });
-    const box = (await shownIn(page))?.hint;
-    assert.ok(box);
+    const shown = await shownIn(page);
+    assert.ok(shown?.hint && shown.buttonOfTheHint);
+    const { hint: box, buttonOfTheHint: button } = shown;
     assert.ok(box.x >= 0 && box.x + box.width <= width, `${width} pixels`);
     assert.equal(box.y + box.height, 800 - 16);
+    assert.ok(
+      button.x > box.x &&
+        button.y > box.y &&
+        button.x + button.width < box.x + box.width &&
+        button.y + button.height < box.y + box.height,
+    );
   }
+});
+
+test("picking: The hint while the server works", async () => {
+  using server = await startAServer();
+  server.answers(working);
+  await connect(running, server.address);
+  const page = await openAndSend(running);
+  await untilTold(page, { act: "그만 기다리기" });
+  await page.keyboard.press("Escape");
+  await untilTheHintSays(page, "서버가 작업하는 중이에요. Esc를 누르면 꺼져요");
+  const chat = await openTheChat(running, page);
+  assert.equal(await chat.$eval("h1", (title) => title.textContent), "채팅");
+});
+
+test("picking: The pointer over the button of the hint", async () => {
+  const page = await openWithPebbleOn(
+    pageOf(
+      '<p id="part">part</p>',
+      "p { position: absolute; bottom: 0; margin: 0; width: 100%; height: 60px }",
+    ),
+  );
+  const button = (await shownIn(page))?.buttonOfTheHint;
+  assert.ok(button);
+  await page.mouse.move(20, 780);
+  await assertOutlined(page, "#part");
+  const { x, y } = middleOf(button);
+  await page.mouse.move(x, y);
+  await untilDrawn(page);
+  assert.equal((await shownIn(page))?.pointed, null);
 });
 
 test("picking: A part under the hint", async () => {

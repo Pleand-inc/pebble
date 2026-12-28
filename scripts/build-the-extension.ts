@@ -7,9 +7,10 @@ import type { LogLevel, LogOrStringHandler, RolldownLog } from "rolldown";
 const copied = [
   { name: "manifest.json", source: "manifest.json" },
   { name: "options.html", source: "src/options.html" },
+  { name: "chat.html", source: "src/chat.html" },
 ] as const;
 
-const scripts = ["background", "options", "page"] as const;
+const scripts = ["background", "options", "chat", "page"] as const;
 
 function endAtAnImportThatIsNotThere(
   level: LogLevel,

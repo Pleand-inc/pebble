@@ -112,7 +112,12 @@ test("package: The manifest of the built folder", async () => {
   const manifest = z
     .record(z.string(), z.unknown())
     .parse(JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8")));
-  assert.deepEqual(manifest.permissions, ["activeTab", "scripting", "storage"]);
+  assert.deepEqual(manifest.permissions, [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "storage",
+  ]);
   assert.deepEqual(manifest.optional_host_permissions, [
     "https://*/*",
     "http://localhost/*",

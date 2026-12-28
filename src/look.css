@@ -44,9 +44,15 @@
   bottom: 16px;
   left: 50%;
   translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: max-content;
-  margin: 0;
-  padding: 8px 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.hint button {
+  pointer-events: auto;
 }
 
 .tooltip {
@@ -65,7 +71,11 @@ progress {
   accent-color: var(--accent);
 }
 
-form {
+p {
+  margin: 0;
+}
+
+.tooltip > form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -83,10 +93,6 @@ textarea {
   align-items: center;
   gap: 8px;
   height: 60px;
-}
-
-.sending > p {
-  margin: 0;
 }
 
 .text {

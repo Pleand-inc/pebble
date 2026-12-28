@@ -1,13 +1,22 @@
 import type { Outcome } from "pebble/src/standing";
 
-const ends = new Set<string>([
-  "said",
-  "changed",
+interface Kinded {
+  kind: string;
+}
+
+const did = new Set<string>(["said", "changed"] satisfies Outcome["kind"][]);
+
+const didNot = new Set<string>([
   "not-allowed",
   "failed",
   "disconnected",
+  "stopped",
 ] satisfies Outcome["kind"][]);
 
-export function endsTheRequest({ kind }: { kind: string }) {
-  return ends.has(kind);
+export function didWhatWasAsked({ kind }: Kinded) {
+  return did.has(kind);
+}
+
+export function endsTheRequest({ kind }: Kinded) {
+  return did.has(kind) || didNot.has(kind);
 }

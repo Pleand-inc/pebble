@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as pause } from "node:timers/promises";
 
+import { inTheSettingsOfChrome } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import {
   assertPicked,
@@ -11,6 +12,7 @@ import {
   pressTheActionIn,
   pressTheButton,
   shownIn,
+  workerOf,
 } from "pebble/test/pebble-in-a-page";
 import type { ServerForPebble } from "pebble/test/server-for-pebble";
 import type { Page } from "puppeteer-core";
@@ -107,4 +109,29 @@ export async function untilATabWith(running: BrowserWithPebble, end: string) {
   const page = await target.page();
   assert.ok(page, `no tab with ${end}`);
   return page;
+}
+
+export async function signInInTheNewTab(running: BrowserWithPebble) {
+  const tab = await untilATabWith(running, "/login");
+  await tab.waitForSelector("button");
+  await Promise.all([tab.waitForNavigation(), tab.click("button")]);
+  return tab;
+}
+
+export async function placeOfTheTabInFront({ extension }: BrowserWithPebble) {
+  const worker = await workerOf(extension);
+  return worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true });
+    if (tab === undefined) throw new Error("no tab is active");
+    return tab.index;
+  });
+}
+
+export function takeTheAccessBack(
+  { browser, extension }: BrowserWithPebble,
+  { address }: ServerForPebble,
+) {
+  return inTheSettingsOfChrome(browser, [
+    `chrome.developerPrivate.removeHostPermission("${extension.id}", "${address}/*")`,
+  ]);
 }

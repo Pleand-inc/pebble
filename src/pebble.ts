@@ -22,6 +22,7 @@ export class Pebble {
 
   constructor(whenOff: () => void) {
     this.#whenOff = whenOff;
+    this.#layer.hint.whenPressed(() => this.#sending.openTheChat());
     listenToThePage(
       this.#layer,
       {
@@ -88,7 +89,7 @@ export class Pebble {
       if (this.#picked !== undefined) this.#layer.tooltip.focus();
     }
     this.#layer.draw(this.#pointed, this.#picked);
-    this.#layer.hint(this.#picked === undefined ? this.#sending.hint : "");
+    this.#layer.hint.show(this.#picked === undefined ? this.#sending.hint : "");
     this.#nextDrawing = requestAnimationFrame(this.#draw);
   };
 }
