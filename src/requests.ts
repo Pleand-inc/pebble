@@ -2,9 +2,11 @@ import {
   changeTheConversation,
   conversationOf,
   newConversation,
+  openOfferAt,
   requestIn,
   standingOf,
   withProgress,
+  withThePress,
 } from "pebble/src/conversation";
 import type {
   Conversation,
@@ -22,22 +24,32 @@ import type {
   MessageOfAPage,
   MessageOfTheChat,
   Outcome,
+  Press,
 } from "pebble/src/standing";
 
 const underWay = new Map<string, Promise<Request | undefined>>();
 
-function askAbout({ id, conversation, sent, progress }: Request, to: string) {
-  const { page, part, words } = sent;
-  return progress.isTaken
-    ? ask(to, `${pathOfTheRequests}/${id}`, {})
-    : ask(to, pathOfTheRequests, { id, conversation, page, part, words });
+function bodyOf({ id, conversation, sent }: Request) {
+  const { page, part, words, accepts } = sent;
+  return accepts === undefined
+    ? { id, conversation, page, part, words }
+    : { id, conversation, page, accepts: accepts.id };
+}
+
+function askAbout(request: Request, to: string) {
+  return request.progress.isTaken
+    ? ask(to, `${pathOfTheRequests}/${request.id}`, {})
+    : ask(to, pathOfTheRequests, bodyOf(request));
 }
 
 async function outcomeAt(server: string | undefined, request: Request) {
   const { isTaken, server: before } = request.progress;
+  const { accepts } = request.sent;
   if (isTaken && before !== server)
     return { kind: "disconnected" } satisfies Outcome;
   if (server === undefined) return { kind: "no-server" } satisfies Outcome;
+  if (accepts !== undefined && accepts.madeBy !== server)
+    return { kind: "other-server" } satisfies Outcome;
   return askAbout(request, server);
 }
 
@@ -66,22 +78,46 @@ async function askNow(tab: TabId, request: Request) {
   });
 }
 
+async function sendAnew(tab: TabId, request: Request) {
+  await moveOn(tab, request.id, {
+    isTaken: false,
+    outcome: { kind: "sending" },
+  });
+  return askNow(tab, request);
+}
+
+function askAboutAPress(tab: TabId, request: Request) {
+  if (!standingOf(request).isWaiting) return request;
+  return request.progress.isTaken
+    ? askNow(tab, request)
+    : moveOn(tab, request.id, {
+        isTaken: false,
+        outcome: { kind: "unreachable" },
+      });
+}
+
 async function takeAStep(tab: TabId, id: string) {
   const request = requestIn(await conversationOf(tab), id);
   if (request === undefined || endsTheRequest(request.progress.outcome))
     return request;
-  if (standingOf(request).isWaiting)
-    return wasJustAnswered(request.progress) ? request : askNow(tab, request);
-  await moveOn(tab, id, { isTaken: false, outcome: { kind: "sending" } });
-  return askNow(tab, request);
+  if (wasJustAnswered(request.progress) && standingOf(request).isWaiting)
+    return request;
+  if (request.sent.accepts !== undefined) return askAboutAPress(tab, request);
+  return standingOf(request).isWaiting
+    ? askNow(tab, request)
+    : sendAnew(tab, request);
+}
+
+function underWayAs(id: string, begin: () => Promise<Request | undefined>) {
+  const before = underWay.get(id);
+  if (before !== undefined) return before;
+  const step = begin().finally(() => underWay.delete(id));
+  underWay.set(id, step);
+  return step;
 }
 
 function goOnWith(tab: TabId, id: string) {
-  const before = underWay.get(id);
-  if (before !== undefined) return before;
-  const step = takeAStep(tab, id).finally(() => underWay.delete(id));
-  underWay.set(id, step);
-  return step;
+  return underWayAs(id, () => takeAStep(tab, id));
 }
 
 function withARequest(kept: Conversation, id: string, sent: Sent) {
@@ -123,6 +159,39 @@ async function sendAboutThePage(tab: TabId, words: string) {
   return true;
 }
 
+function pressAnew(tab: TabId, { at }: Press, isInTheTooltip: boolean) {
+  const id = crypto.randomUUID();
+  return underWayAs(id, async () => {
+    const changed = await changeTheConversation(tab, (kept) => {
+      const pressed = kept && withThePress(kept, id, at);
+      return pressed && isInTheTooltip
+        ? { ...pressed, inTheTooltip: id }
+        : pressed;
+    });
+    const made = requestIn(changed, id);
+    return made && askNow(tab, made);
+  });
+}
+
+function pressAgain(tab: TabId, id: string) {
+  return underWayAs(id, async () => {
+    const request = requestIn(await conversationOf(tab), id);
+    if (request === undefined || standingOf(request).isWaiting) return request;
+    return endsTheRequest(request.progress.outcome)
+      ? request
+      : sendAnew(tab, request);
+  });
+}
+
+async function press(tab: TabId, message: Press, isInTheTooltip: boolean) {
+  const { at, offer } = message;
+  const request = requestIn(await conversationOf(tab), at);
+  if (request === undefined) return undefined;
+  if (openOfferAt(request)?.id === offer)
+    return pressAnew(tab, message, isInTheTooltip);
+  return request.sent.accepts?.id === offer ? pressAgain(tab, at) : undefined;
+}
+
 function withoutWaiting(kept: Conversation, id: string) {
   const request = requestIn(kept, id);
   if (request === undefined || !standingOf(request).isWaiting) return kept;
@@ -152,7 +221,9 @@ function beginAnew(tab: TabId) {
     const { inTheTooltip, requests } = kept;
     return {
       value: newConversation().value,
-      requests: requests.filter(({ id }) => id === inTheTooltip),
+      requests: requests.filter(
+        (each) => each.id === inTheTooltip || openOfferAt(each) !== undefined,
+      ),
       inTheTooltip,
     };
   });
@@ -160,20 +231,20 @@ function beginAnew(tab: TabId) {
 
 async function sendAgain(tab: TabId, id: string) {
   const request = requestIn(await conversationOf(tab), id);
-  if (request === undefined) return;
+  if (request === undefined || request.sent.accepts !== undefined) return;
   if (endsTheRequest(request.progress.outcome))
     await sendFromTheChat(tab, request.sent);
   else void goOnWith(tab, id);
 }
 
+async function openBeside(tab: TabId, address: string) {
+  const { index, windowId } = await chrome.tabs.get(tab);
+  await chrome.tabs.create({ url: address, index: index + 1, windowId });
+}
+
 async function openTheSignIn(tab: TabId, request: Request | undefined) {
   if (request?.progress.outcome.kind !== "signed-out") return;
-  const { index, windowId } = await chrome.tabs.get(tab);
-  await chrome.tabs.create({
-    url: request.progress.outcome.signIn,
-    index: index + 1,
-    windowId,
-  });
+  await openBeside(tab, request.progress.outcome.signIn);
 }
 
 const actsOnARequest = {
@@ -193,6 +264,11 @@ export async function answerToAPage(message: MessageOfAPage, tab: TabId) {
     return undefined;
   }
   if (message.kind === "connect") return chrome.runtime.openOptionsPage();
+  if (message.kind === "see") return openBeside(tab, message.address);
+  if (message.kind === "press") {
+    const made = await press(tab, message, true);
+    return made && standingOf(made);
+  }
   if (message.kind === "send") {
     const { words, picked } = message;
     const made = await sendFromTheTooltip(tab, {
@@ -215,6 +291,8 @@ export async function answerToAPage(message: MessageOfAPage, tab: TabId) {
 export async function answerToTheChat(message: MessageOfTheChat, tab: TabId) {
   if (message.kind === "send") return sendAboutThePage(tab, message.words);
   if ("id" in message) await actsOnARequest[message.kind](tab, message.id);
+  else if (message.kind === "press") await press(tab, message, false);
+  else if (message.kind === "see") await openBeside(tab, message.address);
   else if (message.kind === "connect") await chrome.runtime.openOptionsPage();
   else await beginAnew(tab);
   return undefined;

@@ -81,8 +81,23 @@ const anySent = z.strictObject({
   words: z.string(),
 });
 
+const press = z.strictObject({
+  id: z.uuid(),
+  conversation: z.uuid(),
+  page: z.string(),
+  accepts: z.string(),
+});
+
 const pathOfTheProtocol = "/pebble";
 const pathOfTheRequests = "/pebble/v1/requests";
+
+function isASending({ path }: Received) {
+  return path === pathOfTheRequests;
+}
+
+function isAPress({ body }: Received) {
+  return typeof body === "object" && body !== null && "accepts" in body;
+}
 
 export async function startAServer() {
   const received = new Array<Received>();
@@ -136,13 +151,15 @@ export async function startAServer() {
     },
     sendings: () =>
       received
-        .filter(({ path }) => path === pathOfTheRequests)
+        .filter((each) => isASending(each) && !isAPress(each))
         .map(({ body }) => sent.parse(body)),
     bodiesOfTheSendings: () =>
       received
-        .filter(({ path }) => path === pathOfTheRequests)
+        .filter((each) => isASending(each) && !isAPress(each))
         .map(({ body }) => anySent.parse(body)),
-    questions: () => received.filter(({ path }) => path !== pathOfTheRequests),
+    presses: () =>
+      received.filter(isAPress).map(({ body }) => press.parse(body)),
+    questions: () => received.filter((each) => !isASending(each)),
     close() {
       server.closeAllConnections();
       server.close();
@@ -155,18 +172,20 @@ export async function startAServer() {
 
 export type ServerForPebble = Awaited<ReturnType<typeof startAServer>>;
 
-const namesItsWords = z.object({
+const namesWhatItAsks = z.object({
   id: z.string().default(""),
   words: z.string().default(""),
+  accepts: z.string().default(""),
 });
 
 export function answeringEach(replies: Record<string, Reply>) {
-  const wordsOf = new Map<string, string>();
+  const askedBy = new Map<string, string>();
   return ((response, received) => {
-    const { id, words } = namesItsWords.parse(received.body);
-    if (words !== "") wordsOf.set(id, words);
+    const { id, words, accepts } = namesWhatItAsks.parse(received.body);
+    const asks = words === "" ? accepts : words;
+    if (asks !== "") askedBy.set(id, asks);
     const [idInThePath = ""] = received.path.split("/").slice(-1);
-    const asked = words === "" ? wordsOf.get(idInThePath) : words;
+    const asked = asks === "" ? askedBy.get(idInThePath) : asks;
     const reply = replies[asked ?? ""] ?? silent;
     return reply(response, received);
   }) satisfies Reply;

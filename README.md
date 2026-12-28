@@ -6,6 +6,8 @@ What it does now: a press on its action turns it on for that tab. The part under
 
 While pebble is on, the button "채팅 열기" at the lower edge of the page opens a chat beside it, for words about the page as a whole. It stays when the page is loaded again and when another page is opened in the tab. What is sent from the tooltip stands in it too.
 
+An answer can hold an address, which a button opens in a new tab, and an offer: a step that the server takes only after the person pressed the button for it.
+
 pebble brings no server of its own. [The protocol](docs/protocol.md) says what a server does so that pebble can be used with it.
 
 At the install it asks for no access to a site, and it reaches a page only after a press on its action there. When the person connects a server, Chrome asks them for the access to that one origin.

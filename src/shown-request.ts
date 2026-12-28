@@ -1,11 +1,15 @@
 import { standingOf } from "pebble/src/conversation";
 import type { Request } from "pebble/src/conversation";
+import { didWhatWasAsked } from "pebble/src/ends-of-a-request";
 import {
-  acts,
+  actOf,
   isOfAnotherPage,
+  offeredBy,
   sentenceOf,
   textOf,
 } from "pebble/src/how-it-stands";
+import { Offered } from "pebble/src/offered";
+import type { WhenPressed } from "pebble/src/offered";
 import type { PageOfATab } from "pebble/src/page-of-a-tab";
 import type { Standing } from "pebble/src/standing";
 import { words } from "pebble/src/words";
@@ -36,14 +40,14 @@ interface View {
   answeredAt: string | undefined;
 }
 
-export interface Around {
+export interface Around extends WhenPressed {
   press: (act: ActOfTheChat) => void;
   takeTheFocus: () => void;
 }
 
 function wasLoadedAfterTheAnswer({ standing, page, answeredAt = "" }: View) {
   return (
-    standing.outcome.kind === "changed" &&
+    actOf(standing) === "reload" &&
     page !== undefined &&
     !isOfAnotherPage(standing, page.address) &&
     page.loadedAt > answeredAt
@@ -52,12 +56,16 @@ function wasLoadedAfterTheAnswer({ standing, page, answeredAt = "" }: View) {
 
 function actsOf(view: View) {
   const { standing, page } = view;
-  const act = acts[standing.outcome.kind];
+  const { outcome, isWaiting, accepts } = standing;
+  const act = actOf(standing);
+  const sendingAgain =
+    accepts === undefined && !didWhatWasAsked(outcome)
+      ? (["sendAgain"] as const)
+      : [];
   if (act === "signIn" || act === "connect")
-    return [act, standing.isWaiting ? "stop" : "sendAgain"] as const;
-  if (standing.isWaiting) return ["stop"] as const;
-  if (act === "send")
-    return standing.outcome.kind === "said" ? [] : (["sendAgain"] as const);
+    return [act, ...(isWaiting ? (["stop"] as const) : sendingAgain)];
+  if (isWaiting) return ["stop"] as const;
+  if (act === "send") return sendingAgain;
   const isSeen =
     isOfAnotherPage(standing, page?.address) || wasLoadedAfterTheAnswer(view);
   return isSeen ? [] : (["reload"] as const);
@@ -80,9 +88,16 @@ function sentenceOfThePart(text: string) {
     : (`${words.chat.part}: ${text}` as const);
 }
 
+function askedBy({ accepts, words: written }: Request["sent"]) {
+  return accepts === undefined
+    ? written
+    : (`${words.chat.pressed}: ${accepts.label}` as const);
+}
+
 export class ShownRequest {
   readonly element = partOfTheRequest("request");
   readonly answer = partOfTheRequest("answer");
+  readonly offered: Offered;
   readonly #sentence = document.createElement("p");
   readonly #bar = document.createElement("progress");
   readonly #text = partOfTheRequest("text");
@@ -98,10 +113,24 @@ export class ShownRequest {
   constructor({ sent }: Request, around: Around) {
     const written = partOfTheRequest("words");
     this.#around = around;
-    written.textContent = sent.words;
+    this.offered = new Offered(around.takeTheFocus);
+    this.offered.whenPressed({
+      see: around.see,
+      accept: (offer) => {
+        this.#hasLeftForAnotherTab = false;
+        around.accept(offer);
+      },
+    });
+    written.textContent = askedBy(sent);
     this.#bar.ariaHidden = "true";
     this.#buttons.append(...this.#buttonOf.map(({ button }) => button));
-    this.answer.append(this.#bar, this.#sentence, this.#text, this.#buttons);
+    this.answer.append(
+      this.#bar,
+      this.#sentence,
+      this.#text,
+      this.#buttons,
+      this.offered.element,
+    );
     if (sent.textOfThePart !== undefined) {
       const part = partOfTheRequest("part");
       part.textContent = sentenceOfThePart(sent.textOfThePart);
@@ -126,7 +155,7 @@ export class ShownRequest {
   #draw(view: View) {
     const { standing, page } = view;
     const sentence = wasLoadedAfterTheAnswer(view)
-      ? words.chat.changedAndLoaded
+      ? words.sentences.onlyChanged
       : sentenceOf(standing, {
           address: page?.address,
           hasLeftForAnotherTab: this.#hasLeftForAnotherTab,
@@ -138,10 +167,11 @@ export class ShownRequest {
     );
     this.#bar.hidden = !standing.isWaiting;
     write(this.#text, textOf(standing) ?? "");
-    this.#offer(actsOf(view));
+    this.#showTheButtons(actsOf(view));
+    this.offered.show(standing.id, offeredBy(standing));
   }
 
-  #offer(wanted: readonly ActOfTheChat[]) {
+  #showTheButtons(wanted: readonly ActOfTheChat[]) {
     this.#buttons.hidden = wanted.length === 0;
     for (const { act, button } of this.#buttonOf) {
       const isWanted = wanted.includes(act);

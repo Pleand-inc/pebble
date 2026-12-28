@@ -1006,8 +1006,8 @@ async function sendUntilItIsLong(chat: Page) {
 
 function placesOfTheField(chat: Page) {
   return Promise.all([
-    boxIn(chat, "form textarea"),
-    boxIn(chat, "form button"),
+    boxIn(chat, "body > form textarea"),
+    boxIn(chat, "body > form button"),
   ]);
 }
 

@@ -7,6 +7,7 @@ import { Tooltip } from "pebble/src/tooltip";
 
 import controls from "pebble/src/controls.css";
 import look from "pebble/src/look.css";
+import offered from "pebble/src/offered.css";
 
 function partOfTheLayer(className: string) {
   const element = document.createElement("div");
@@ -41,7 +42,7 @@ export class Layer {
   readonly #picked = partOfTheLayer("outline picked");
 
   constructor() {
-    this.#root.adoptedStyleSheets = [controls, look].map(sheetOf);
+    this.#root.adoptedStyleSheets = [controls, look, offered].map(sheetOf);
     this.#root.append(
       this.#covers,
       this.#pointed,

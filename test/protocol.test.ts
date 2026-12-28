@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
+import { offering, openings } from "pebble/test/asking-with-an-offer";
 import {
   repository,
   startABrowserWithPebble,
@@ -38,6 +39,11 @@ import {
   working,
   writing,
 } from "pebble/test/server-for-pebble";
+import {
+  inTheTooltip,
+  pressTheOffer,
+  untilShown,
+} from "pebble/test/what-is-offered";
 import type { Page } from "puppeteer-core";
 import { z } from "zod";
 
@@ -70,14 +76,20 @@ const exampleOfAnAnswer = z.object({
     "failed",
   ]),
   text: z.string().default(""),
-  signIn: z.string().optional(),
+  see: z.string().default(""),
+  offer: z
+    .object({ label: z.string(), text: z.string() })
+    .default({ label: "", text: "" }),
 });
 
 const anyFields = z.looseObject({});
 
+function theDocument() {
+  return readFileSync(join(repository, "docs/protocol.md"), "utf8");
+}
+
 function examplesOf(kind: string, address: string) {
-  const document = readFileSync(join(repository, "docs/protocol.md"), "utf8");
-  const blocks = document.matchAll(
+  const blocks = theDocument().matchAll(
     /^```json (?<named>\w+)\n(?<body>.+?)^```$/gmsu,
   );
   return Array.from(blocks, ({ groups }) => groups)
@@ -106,32 +118,62 @@ test("protocol: The examples of the document", async () => {
   await connect(running, server.address);
   const requests = examplesOf("request", server.address);
   const [question] = examplesOf("question", server.address);
+  const presses = examplesOf("press", server.address);
   const answers = examplesOf("answer", server.address);
   assert.equal(requests.length, 2);
-  assert.equal(answers.length, 6);
+  assert.equal(presses.length, 1);
+  assert.equal(answers.length, 7);
 
-  server.answers(working, answering({ kind: "said", text: "text" }));
-  await untilTold(await openAndSend(running), { text: "text" });
-  server.answers(working, answering({ kind: "said", text: "text" }));
-  const { chat } = await openWithAChat(running);
-  await sendInTheChat(chat, "words");
-  await untilTheChatTells(chat, [{ text: "text" }]);
+  for (const open of openings) {
+    server.answers(
+      working,
+      offering,
+      working,
+      answering({ kind: "said", text: "done" }),
+    );
+    const { place } = await open(running);
+    await pressTheOffer(place);
+    await untilShown(place, { text: "done" });
+  }
   assert.deepEqual(
     server.bodiesOfTheSendings().map(fieldsOf),
     requests.map(fieldsOf),
   );
   assert.deepEqual(
+    server.presses().map(fieldsOf),
+    [...presses, ...presses].map(fieldsOf),
+  );
+  assert.deepEqual(
     server.questions().map(({ body }) => body),
-    [question, question],
+    [question, question, question, question],
   );
 
   for (const example of answers) {
     server.answers(answering(example));
-    const { kind, text } = exampleOfAnAnswer.parse(example);
+    const { kind, text, see, offer } = exampleOfAnAnswer.parse(example);
     const page = await openAndSend(running);
-    await untilTold(page, { sentence: sentenceOfEachKind[kind], text });
+    await untilShown(inTheTooltip(page), {
+      sentence:
+        see === ""
+          ? sentenceOfEachKind[kind]
+          : "바꿨어요. 새 탭에서 보기를 누르면 보여요",
+      text,
+      host: see === "" ? "" : new URL(see).host,
+      does: offer.text,
+      label: offer.label,
+    });
     await page.close();
   }
+});
+
+test("protocol: The version of the document", () => {
+  const document = theDocument();
+  const [, versions = ""] = document.split("\n## The versions\n");
+  assert.match(document, /^This is version 1\.1\./mu);
+  for (const named of ["A pebble of 1.0", "A server of 1.0"])
+    assert.ok(versions.includes(named), named);
+  for (const added of ["`see`", "`offer`", "`accepts`"])
+    assert.ok(versions.includes(added), added);
 });
 
 test("protocol: Words about two pages", async () => {

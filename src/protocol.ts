@@ -4,17 +4,56 @@ z.config({ jitless: true });
 
 export const pathOfTheRequests = "/pebble/v1/requests";
 
+export const refused = "refused";
+
 const textOfAServer = z
   .string()
   .check(z.maxLength(10_000), z.regex(/\S/u, "holds no letter"));
 
+const holdsWhatIsSeen = z.regex(
+  /[^\s\p{C}\p{Default_Ignorable_Code_Point}]/u,
+  "holds nothing that is seen",
+);
+
+const hidesNothing = z.regex(
+  /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u,
+  "holds a character that is not seen",
+);
+
+function isOfTheWeb(address: string) {
+  return /^https?:\/\//iu.test(address) && URL.canParse(address);
+}
+
+export const addressToOpen = z
+  .string()
+  .check(z.maxLength(2_000), z.refine(isOfTheWeb));
+
+const offer = z.object({
+  id: z.string().check(z.maxLength(200), holdsWhatIsSeen),
+  label: z.string().check(z.maxLength(20), holdsWhatIsSeen, hidesNothing),
+  text: z.string().check(z.maxLength(300), holdsWhatIsSeen),
+});
+
+export type Offer = z.infer<typeof offer>;
+
+export const pressed = z.extend(offer, { madeBy: z.optional(z.string()) });
+
+const atAnEnd = {
+  see: z.optional(
+    z.catch(z.union([addressToOpen, z.literal(refused)]), refused),
+  ),
+  offer: z.optional(z.catch(z.union([offer, z.literal(refused)]), refused)),
+};
+
 export const answer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("working") }),
-  z.object({ kind: z.literal("said"), text: textOfAServer }),
-  z.object({ kind: z.literal("changed"), text: z.optional(textOfAServer) }),
+  z.object({ kind: z.literal("said"), text: textOfAServer, ...atAnEnd }),
+  z.object({
+    kind: z.literal(["changed", "not-allowed", "failed"]),
+    text: z.optional(textOfAServer),
+    ...atAnEnd,
+  }),
   z.object({ kind: z.literal("signed-out"), signIn: z.string() }),
-  z.object({ kind: z.literal("not-allowed"), text: z.optional(textOfAServer) }),
-  z.object({ kind: z.literal("failed"), text: z.optional(textOfAServer) }),
 ]);
 
 export const part = z.object({

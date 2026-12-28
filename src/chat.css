@@ -103,7 +103,7 @@ progress {
   accent-color: var(--accent);
 }
 
-form {
+body > form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
