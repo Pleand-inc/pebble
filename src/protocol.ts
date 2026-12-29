@@ -1,12 +1,20 @@
+import { share } from "pebble/src/numbers";
+import type { Share } from "pebble/src/numbers";
 import * as z from "zod/mini";
 
 z.config({ jitless: true });
 
 export const pathOfTheRequests = "/pebble/v1/requests";
 
+export const pathOfTheDraft = "/pebble/v1/kept";
+
+export const pathToUndo = "/pebble/v1/changes/undo";
+
+export const pathToSettle = "/pebble/v1/talks/settle";
+
 export const refused = "refused";
 
-const textOfAServer = z
+export const textOfAServer = z
   .string()
   .check(z.maxLength(10_000), z.regex(/\S/u, "holds no letter"));
 
@@ -28,7 +36,7 @@ export const addressToOpen = z
   .string()
   .check(z.maxLength(2_000), z.refine(isOfTheWeb));
 
-const offer = z.object({
+export const offer = z.object({
   id: z.string().check(z.maxLength(200), holdsWhatIsSeen),
   label: z.string().check(z.maxLength(20), holdsWhatIsSeen, hidesNothing),
   text: z.string().check(z.maxLength(300), holdsWhatIsSeen),
@@ -38,23 +46,23 @@ export type Offer = z.infer<typeof offer>;
 
 export const pressed = z.extend(offer, { madeBy: z.optional(z.string()) });
 
-const atAnEnd = {
-  see: z.optional(
-    z.catch(z.union([addressToOpen, z.literal(refused)]), refused),
-  ),
-  offer: z.optional(z.catch(z.union([offer, z.literal(refused)]), refused)),
-};
+export const offerOrNone = z.optional(
+  z.catch(z.union([offer, z.literal(refused)]), refused),
+);
 
-export const answer = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("working") }),
-  z.object({ kind: z.literal("said"), text: textOfAServer, ...atAnEnd }),
-  z.object({
-    kind: z.literal(["changed", "not-allowed", "failed"]),
-    text: z.optional(textOfAServer),
-    ...atAnEnd,
+export const place = z.object({
+  selector: z.string(),
+  at: z.object({
+    x: z.custom<Share>(share.is),
+    y: z.custom<Share>(share.is),
   }),
-  z.object({ kind: z.literal("signed-out"), signIn: z.string() }),
-]);
+});
+
+export type Place = z.infer<typeof place>;
+
+export const talk = z.object({ conversation: z.string(), place });
+
+export type Talk = z.infer<typeof talk>;
 
 export const part = z.object({
   tag: z.string(),

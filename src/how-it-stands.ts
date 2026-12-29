@@ -29,6 +29,7 @@ const acts = {
   "not-allowed": "send",
   failed: "send",
   unreachable: "send",
+  late: "send",
   unreadable: "send",
   "no-server": "connect",
   "no-access": "connect",
@@ -46,7 +47,7 @@ const onceBack = new Map<Kind, "onceSignedIn" | "onceConnected">([
   ["other-server", "onceConnected"],
 ]);
 
-const gotNoAnswer = new Set<Kind>(["unreachable", "unreadable"]);
+const gotNoAnswer = new Set<Kind>(["unreachable", "late", "unreadable"]);
 
 const sentencesOfAPress = { ...words.sentences, ...words.sentencesOfAPress };
 
@@ -58,14 +59,21 @@ function seeOf({ outcome }: Shown) {
   return "see" in outcome ? outcome.see : undefined;
 }
 
+function cameWithADraft({ outcome }: Shown) {
+  return "kept" in outcome && outcome.kept !== undefined;
+}
+
 export function actOf(shown: Shown) {
-  return seeOf(shown) === undefined ? acts[shown.outcome.kind] : "send";
+  return seeOf(shown) === undefined && !cameWithADraft(shown)
+    ? acts[shown.outcome.kind]
+    : "send";
 }
 
 export function isOfAnotherPage(shown: Shown, address: string | undefined) {
   return (
     shown.outcome.kind === "changed" &&
     seeOf(shown) === undefined &&
+    !cameWithADraft(shown) &&
     withoutItsFragment(shown.page) !== withoutItsFragment(address)
   );
 }
@@ -78,6 +86,8 @@ export function sentenceOf(
   const see = seeOf(shown);
   if (shown.isWaiting && gotNoAnswer.has(kind)) return words.sentences.askingOn;
   if (isOfAnotherPage(shown, address)) return words.sentences.changedElsewhere;
+  if (kind === "changed" && cameWithADraft(shown))
+    return words.sentences.onlyChanged;
   if (kind === "changed" && see !== undefined)
     return see === refused
       ? words.sentences.onlyChanged
