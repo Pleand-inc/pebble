@@ -10,7 +10,14 @@ const copied = [
   { name: "chat.html", source: "src/chat.html" },
 ] as const;
 
-const scripts = ["background", "options", "chat", "page"] as const;
+const scripts = [
+  "background",
+  "options",
+  "chat",
+  "page",
+  "early",
+  "eyes",
+] as const;
 
 function endAtAnImportThatIsNotThere(
   level: LogLevel,

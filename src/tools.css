@@ -1,0 +1,281 @@
+.foot {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 8px 8px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bar,
+.hint,
+.list {
+  box-sizing: border-box;
+  flex: none;
+  max-width: 100%;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
+}
+
+.bar {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  pointer-events: auto;
+}
+
+.bar > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.bar > button:hover,
+.bar > button[aria-expanded="true"] {
+  background: var(--ground);
+}
+
+.bar > button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.name {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  translate: -50%;
+  display: none;
+  width: max-content;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 400;
+  pointer-events: none;
+}
+
+.bar:not(:hover) > button:focus-visible > .name,
+.bar > button:hover > .name {
+  display: block;
+}
+
+.count {
+  box-sizing: border-box;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  padding: 8px 12px;
+  border-radius: 8px;
+  white-space: pre-line;
+}
+
+.hint > p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow-wrap: anywhere;
+}
+
+.hint > form {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hint button {
+  pointer-events: auto;
+  width: auto;
+  min-width: 64px;
+  padding: 0 12px;
+}
+
+.list {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  width: 360px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 12px;
+  pointer-events: auto;
+}
+
+.list > * {
+  flex: none;
+}
+
+.heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.heading button {
+  width: 64px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+}
+
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > .changes {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.change {
+  padding: 8px 4px;
+  border-top: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+
+.change:first-child {
+  border-top: 0;
+}
+
+.asked,
+.answered,
+.how-the-press-stands,
+.text-of-the-work {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.about,
+.person {
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.work {
+  display: grid;
+  gap: 8px;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.step > .done,
+.step > .waiting {
+  color: var(--quiet);
+}
+
+.step > .working,
+.step > .failed {
+  font-weight: 600;
+}
+
+.turns {
+  display: grid;
+  gap: 12px;
+  max-height: 160px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 12px 12px 0;
+}
+
+.turns .asked {
+  font-weight: 600;
+}
+
+.tooltip > .settling {
+  padding-top: 0;
+}
+
+.pins {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.pins > button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--edge);
+  border-radius: 16px 16px 16px 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+  pointer-events: auto;
+}
+
+.pins svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pins > .working {
+  border: 2px dashed var(--accent);
+  color: var(--accent);
+}
+
+.pins > .new {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+@media (forced-colors: active) {
+  .bar > button[aria-pressed="true"] {
+    outline: 2px solid;
+  }
+}

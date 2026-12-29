@@ -29,36 +29,18 @@
   background: rgb(30 58 138 / 12%);
 }
 
-.hint,
 .tooltip {
   box-sizing: border-box;
   position: absolute;
+  z-index: 1;
+  width: 320px;
   max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow: auto;
   border: 1px solid var(--edge);
   border-radius: 8px;
   background: var(--surface);
   box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
-}
-
-.hint {
-  bottom: 16px;
-  left: 50%;
-  translate: -50%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: max-content;
-  padding: 8px 8px 8px 12px;
-}
-
-.hint button {
-  pointer-events: auto;
-}
-
-.tooltip {
-  width: 320px;
-  max-height: calc(100% - 16px);
-  overflow: auto;
   pointer-events: auto;
 }
 
