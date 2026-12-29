@@ -24,6 +24,7 @@
 .bar {
   display: flex;
   gap: 4px;
+  margin-top: 28px;
   padding: 4px;
   border-radius: 12px;
   pointer-events: auto;

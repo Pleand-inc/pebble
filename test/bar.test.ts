@@ -164,23 +164,29 @@ test("bar: The names of the tools", async () => {
   const names = [...toolsOfADraft, "반영"];
   await page.setViewport({ width: 320, height: 640 });
   const assertNamed = async (name: string) => {
-    assert.deepEqual((await toolsIn(page)).names, [name]);
-    const { x, width } = await (
+    const shown = await toolsIn(page);
+    assert.deepEqual(shown.names, [name]);
+    const { x, y, width } = await (
       await buttonOfPebble(page, name === "반영" ? "반영 1" : name)
     ).$eval(".name", (each) => {
       const box = each.getBoundingClientRect();
-      return { x: box.x, width: box.width };
+      return { x: box.x, y: box.y, width: box.width };
     });
     assert.ok(x >= 0 && x + width <= 320, `${name}: ${x}, ${width}`);
+    const over = shown.boxOfTheHint ?? shown.boxOfTheList;
+    assert.ok(over && over.y + over.height <= y, `${name}: ${y}`);
   };
-  for (const name of names) {
-    const button = await buttonOfPebble(
-      page,
-      name === "반영" ? "반영 1" : name,
-    );
-    await button.hover();
-    await assertNamed(name);
-  }
+  const pointAtEach = async () => {
+    for (const name of names) {
+      const button = await buttonOfPebble(
+        page,
+        name === "반영" ? "반영 1" : name,
+      );
+      await button.hover();
+      await assertNamed(name);
+    }
+  };
+  await pointAtEach();
   await page.mouse.move(10, 300);
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement)
@@ -195,6 +201,11 @@ test("bar: The names of the tools", async () => {
     tabs.push(name);
   }
   assert.deepEqual(tabs, names);
+  await pressInPebble(page, "닫기");
+  await pressInPebble(page, pointing);
+  await openTheList(page);
+  assert.equal((await toolsIn(page)).boxOfTheHint, undefined);
+  await pointAtEach();
 });
 
 test("bar: A link while the tool is off", async () => {

@@ -25,12 +25,12 @@ While pebble is on, a bar named `화면 도구` SHALL stand at the lower edge of
 
 ### Requirement: Each tool shows its name
 
-The name of a button of the bar SHALL be seen while the pointer is over it and while it has the focus from the keyboard.
+The name of a button of the bar SHALL be seen while the pointer is over it and while it has the focus from the keyboard. It SHALL cover nothing of the hint and of the list.
 
 #### Scenario: The names of the tools
 
-- **WHEN** the pointer goes over each of the five buttons, and the person then goes through them with Tab
-- **THEN** the name of that button alone is seen each time, inside a window of 320 pixels too
+- **WHEN** the pointer goes over each of the five buttons, and the person then goes through them with Tab, with the hint over the bar and then with the list alone over it
+- **THEN** the name of that button alone is seen each time, inside a window of 320 pixels too, and stands under the hint and under the list
 
 ### Requirement: The page is used as usual while no tool points
 
