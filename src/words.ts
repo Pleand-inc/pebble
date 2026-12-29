@@ -2,9 +2,33 @@ export const words = {
   field: "이 부분을 어떻게 바꿀까요?",
   refusedPage: "이 페이지에서 켜지 못했어요",
   hints: {
-    pointing: "바꿀 곳을 눌러 주세요. Esc를 누르면 꺼져요",
-    waiting: "서버가 작업하는 중이에요. Esc를 누르면 꺼져요",
+    pointing: "바꿀 곳을 눌러 주세요",
+    waiting: "서버가 작업하는 중이에요",
     done: "보낸 결과가 나왔어요. 아무 곳이나 누르면 보여요",
+    cameAtAPin: "보낸 결과가 나왔어요",
+    allowing: "허용하면 새로고침해도 바꾼 화면이 보여요",
+    tookBack: "되돌렸어요",
+    tookNothingBack:
+      "그 사이 새 변경이 생겨서 되돌리지 않았어요. 다시 누르면 새 변경을 되돌려요",
+  },
+  actsOfTheHint: {
+    reload: "새로고침",
+    signIn: "로그인",
+    connect: "서버 연결",
+    askAgain: "다시 가져오기",
+    open: "보기",
+    allow: "허용",
+    decline: "닫기",
+  },
+  whyNot: {
+    unreachable: "서버에 닿지 못했어요",
+    late: "서버가 제때 답하지 않았어요",
+    unreadable: "서버의 답을 읽지 못했어요",
+    "unreadable-draft": "서버가 보낸 변경을 읽지 못했어요",
+    "no-access": "서버 접근이 꺼져 있어요",
+    "signed-out": "서버에 로그인되어 있지 않아요",
+    "not-allowed": "이 변경을 할 권한이 없어요",
+    failed: "처리하지 못했어요",
   },
   acts: {
     send: "보내기",
@@ -28,6 +52,7 @@ export const words = {
     "not-allowed": "이 변경을 할 권한이 없어요",
     failed: "처리하지 못했어요. 잠시 뒤에 다시 보내 주세요",
     unreachable: "서버에 닿지 못했어요. 잠시 뒤에 다시 보내 주세요",
+    late: "서버가 제때 답하지 않았어요. 잠시 뒤에 다시 보내 주세요",
     unreadable: "서버의 답을 읽지 못했어요. 잠시 뒤에 다시 보내 주세요",
     "no-server": "연결된 서버가 없어서 보내지 못했어요",
     "no-access": "서버 접근이 꺼져 있어요",
@@ -43,6 +68,7 @@ export const words = {
     onceSignedIn: "로그인한 뒤에 다시 눌러 주세요",
     onceConnected: "서버를 연결한 뒤에 다시 눌러 주세요",
     unreachable: "서버에 닿지 못했어요. 잠시 뒤에 다시 눌러 주세요",
+    late: "서버가 제때 답하지 않았어요. 잠시 뒤에 다시 눌러 주세요",
     unreadable: "서버의 답을 읽지 못했어요. 잠시 뒤에 다시 눌러 주세요",
   },
   offered: {
@@ -54,8 +80,37 @@ export const words = {
     refusedPress:
       "버튼이 움직였거나 가려져 있어서 보내지 않았어요. 다시 눌러 주세요",
   },
+  bar: {
+    title: "화면 도구",
+    tools: {
+      point: "의견 남기기",
+      chat: "화면 전체에 말하기",
+      firstPage: "처음 화면 보기",
+      takeBack: "되돌리기",
+      list: "반영",
+    },
+  },
+  list: {
+    waiting: "아직 반영하지 않은 변경",
+    nothingWaits: "반영하지 않은 변경이 없어요",
+    close: "닫기",
+    changes: "변경",
+    steps: {
+      done: "했어요",
+      working: "하는 중",
+      waiting: "기다리는 중",
+      failed: "못 했어요",
+    },
+  },
+  leftOut: "그리지 못한 변경이 있어요. 모두",
+  talk: {
+    title: "나눈 말",
+    settle: "해결",
+    part: "고른 부분",
+    working: "작업 중",
+    new: "새 답",
+  },
   chat: {
-    open: "채팅 열기",
     title: "채팅",
     beginAnew: "새 대화",
     log: "대화",
@@ -70,7 +125,7 @@ export const words = {
   options: {
     title: "서버 연결",
     whatGoesOut:
-      "보내기를 누르면 페이지 주소, 고른 부분, 적은 내용이 이 서버로 가요. 이 서버에 로그인한 계정으로 보내요",
+      "pebble을 켜면 페이지 주소가 이 서버로 가요. 보내기를 누르면 고른 부분과 적은 내용, 화면에 있는 글과 모양도 가요. 이 서버에 로그인한 계정으로 보내요",
     field: "서버 주소",
     connect: "연결",
     disconnect: "연결 해제",

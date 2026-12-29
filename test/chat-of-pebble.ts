@@ -5,6 +5,7 @@ import {
   actionIn,
   boxIn,
   eventually,
+  pressInPebble,
   pressTheActionIn,
 } from "pebble/test/pebble-in-a-page";
 import { twoParts } from "pebble/test/sending-in-a-page";
@@ -15,13 +16,8 @@ const triesUntilAnAnswer = 500;
 export const fieldOfTheChat =
   "::-p-aria([role='textbox'][name='이 페이지를 어떻게 바꿀까요?'])";
 
-export async function pressInTheHint(page: Page) {
-  await page.bringToFront();
-  const button = await page.waitForSelector(
-    '::-p-aria([role="button"][name="채팅 열기"])',
-  );
-  assert.ok(button, "the hint has no button");
-  await button.click();
+export function pressForTheChat(page: Page) {
+  return pressInPebble(page, "화면 전체에 말하기");
 }
 
 export async function theChatBeside(running: BrowserWithPebble, page: Page) {
@@ -44,7 +40,7 @@ export async function theChatBeside(running: BrowserWithPebble, page: Page) {
 }
 
 export async function openTheChat(running: BrowserWithPebble, page: Page) {
-  await pressInTheHint(page);
+  await pressForTheChat(page);
   return theChatBeside(running, page);
 }
 

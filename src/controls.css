@@ -2,6 +2,8 @@
 :root {
   --surface: light-dark(#ffffff, #1f2937);
   --text: light-dark(#111827, #f9fafb);
+  --ground: light-dark(#e5e7eb, #374151);
+  --quiet: light-dark(#4b5563, #d1d5db);
   --edge: light-dark(#6b7280, #9ca3af);
   --accent: light-dark(#1e3a8a, #93c5fd);
   --text-on-accent: light-dark(#ffffff, #111827);

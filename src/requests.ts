@@ -1,3 +1,4 @@
+import { answer } from "pebble/src/answers";
 import {
   changeTheConversation,
   conversationOf,
@@ -5,7 +6,10 @@ import {
   openOfferAt,
   requestIn,
   standingOf,
+  withLeft,
+  withoutWhatWasSeen,
   withProgress,
+  withTheTalkTakenUp,
   withThePress,
 } from "pebble/src/conversation";
 import type {
@@ -16,41 +20,41 @@ import type {
   TabId,
 } from "pebble/src/conversation";
 import { endsTheRequest } from "pebble/src/ends-of-a-request";
+import { keepsADraftFor, takeWhatAnAnswerKeeps } from "pebble/src/kept-drafts";
 import { pauseBeforeAQuestion } from "pebble/src/pace";
-import { pageOf } from "pebble/src/page-of-a-tab";
+import { pageOf, seenOn } from "pebble/src/page-of-a-tab";
 import { pathOfTheRequests } from "pebble/src/protocol";
+import type { Offer } from "pebble/src/protocol";
 import { ask, currentServer } from "pebble/src/server";
-import type {
-  MessageOfAPage,
-  MessageOfTheChat,
-  Outcome,
-  Press,
-} from "pebble/src/standing";
+import { roomBeside } from "pebble/src/size-of-a-body";
+import type { MessageOfTheChat, Outcome, Press } from "pebble/src/standing";
 
 const underWay = new Map<string, Promise<Request | undefined>>();
 
-function bodyOf({ id, conversation, sent }: Request) {
-  const { page, part, words, accepts } = sent;
+function bodyOf({ id, conversation: ofTheTab, sent }: Request) {
+  const { page, part, words, accepts, talk, seen } = sent;
+  const conversation = talk?.conversation ?? ofTheTab;
   return accepts === undefined
-    ? { id, conversation, page, part, words }
+    ? { id, conversation, page, part, words, place: talk?.place, seen }
     : { id, conversation, page, accepts: accepts.id };
 }
 
-function askAbout(request: Request, to: string) {
+function askAbout(request: Request, server: string) {
+  const address = `${server}${pathOfTheRequests}` as const;
   return request.progress.isTaken
-    ? ask(to, `${pathOfTheRequests}/${request.id}`, {})
-    : ask(to, pathOfTheRequests, bodyOf(request));
+    ? ask(`${address}/${request.id}`, {}, answer)
+    : ask(address, bodyOf(request), answer);
 }
 
 async function outcomeAt(server: string | undefined, request: Request) {
   const { isTaken, server: before } = request.progress;
-  const { accepts } = request.sent;
+  const { accepts, page } = request.sent;
   if (isTaken && before !== server)
     return { kind: "disconnected" } satisfies Outcome;
   if (server === undefined) return { kind: "no-server" } satisfies Outcome;
   if (accepts !== undefined && accepts.madeBy !== server)
     return { kind: "other-server" } satisfies Outcome;
-  return askAbout(request, server);
+  return takeWhatAnAnswerKeeps(await askAbout(request, server), page, server);
 }
 
 async function moveOn(tab: TabId, id: string, next: Progress) {
@@ -116,13 +120,14 @@ function underWayAs(id: string, begin: () => Promise<Request | undefined>) {
   return step;
 }
 
-function goOnWith(tab: TabId, id: string) {
+export function goOnWith(tab: TabId, id: string) {
   return underWayAs(id, () => takeAStep(tab, id));
 }
 
 function withARequest(kept: Conversation, id: string, sent: Sent) {
   return [
-    ...kept.requests,
+    ...kept.requests.slice(0, -1).map(withoutWhatWasSeen),
+    ...kept.requests.slice(-1),
     {
       id,
       conversation: kept.value,
@@ -132,13 +137,35 @@ function withARequest(kept: Conversation, id: string, sent: Sent) {
   ] satisfies Request[];
 }
 
-async function sendFromTheTooltip(tab: TabId, sent: Sent) {
+function neverReachedADraft(kept: Conversation, id: string) {
+  const { inTheTooltip } = kept;
+  const request = requestIn(kept, id);
+  return (
+    request?.id === inTheTooltip &&
+    request?.sent.talk === undefined &&
+    request?.progress.outcome.kind === "signed-out" &&
+    !request.progress.isTaken
+  );
+}
+
+function withoutTheWordsOfNobody(kept: Conversation) {
+  return {
+    ...kept,
+    requests: kept.requests.filter(({ id }) => !neverReachedADraft(kept, id)),
+  } satisfies Conversation;
+}
+
+export async function sendFromTheTooltip(tab: TabId, sent: Sent) {
   const id = crypto.randomUUID();
-  await changeTheConversation(tab, (kept = newConversation()) => ({
-    value: kept.value,
-    requests: withARequest(kept, id, sent),
-    inTheTooltip: id,
-  }));
+  await changeTheConversation(tab, (before = newConversation()) => {
+    const kept =
+      sent.talk === undefined ? before : withoutTheWordsOfNobody(before);
+    return {
+      value: kept.value,
+      requests: withARequest(kept, id, sent),
+      inTheTooltip: id,
+    };
+  });
   return goOnWith(tab, id);
 }
 
@@ -153,9 +180,12 @@ async function sendFromTheChat(tab: TabId, sent: Sent) {
 }
 
 async function sendAboutThePage(tab: TabId, words: string) {
-  const page = await pageOf(tab);
+  const page = (await pageOf(tab))?.address;
   if (page === undefined) return false;
-  await sendFromTheChat(tab, { page: page.address, words });
+  const seen = (await keepsADraftFor(page))
+    ? await seenOn(tab, roomBeside({ page, words }))
+    : undefined;
+  await sendFromTheChat(tab, { page, words, seen: seen && { ...seen } });
   return true;
 }
 
@@ -183,13 +213,50 @@ function pressAgain(tab: TabId, id: string) {
   });
 }
 
-async function press(tab: TabId, message: Press, isInTheTooltip: boolean) {
+export async function press(
+  tab: TabId,
+  message: Press,
+  isInTheTooltip: boolean,
+) {
   const { at, offer } = message;
   const request = requestIn(await conversationOf(tab), at);
   if (request === undefined) return undefined;
   if (openOfferAt(request)?.id === offer)
     return pressAnew(tab, message, isInTheTooltip);
   return request.sent.accepts?.id === offer ? pressAgain(tab, at) : undefined;
+}
+
+function isAPressInTheList({ isLeft, sent }: Request) {
+  return isLeft === true && sent.talk === undefined;
+}
+
+export async function pressInTheList(tab: TabId, page: string, offer: Offer) {
+  const made = crypto.randomUUID();
+  const madeBy = await currentServer();
+  const changed = await changeTheConversation(
+    tab,
+    (kept = newConversation()) => {
+      const isPressed = kept.requests.some(
+        (each) =>
+          isAPressInTheList(each) &&
+          each.sent.accepts?.id === offer.id &&
+          !endsTheRequest(each.progress.outcome),
+      );
+      if (isPressed) return kept;
+      const sent = { page, words: "", accepts: { ...offer, madeBy } };
+      return withLeft(
+        { ...kept, requests: withARequest(kept, made, sent) },
+        made,
+      );
+    },
+  );
+  const pressed = changed?.requests.findLast(
+    (each) => isAPressInTheList(each) && each.sent.accepts?.id === offer.id,
+  );
+  if (pressed === undefined) return undefined;
+  return pressed.id === made
+    ? underWayAs(made, () => askNow(tab, pressed))
+    : pressAgain(tab, pressed.id);
 }
 
 function withoutWaiting(kept: Conversation, id: string) {
@@ -207,12 +274,39 @@ function stop(tab: TabId, id: string) {
   return changeTheConversation(tab, (kept) => kept && withoutWaiting(kept, id));
 }
 
-function forgetInTheTooltip(tab: TabId) {
+export function forgetInTheTooltip(tab: TabId) {
   return changeTheConversation(tab, (kept) => {
     if (kept?.inTheTooltip === undefined) return undefined;
     const { value, requests } = withoutWaiting(kept, kept.inTheTooltip);
     return { value, requests };
   });
+}
+
+async function leaveTheTooltip(tab: TabId) {
+  await changeTheConversation(tab, (kept) => {
+    const request = requestIn(kept, kept?.inTheTooltip);
+    return kept === undefined || request?.sent.talk === undefined
+      ? undefined
+      : withLeft(kept, request.id);
+  });
+}
+
+export async function requestsThatWereLeft(tab: TabId) {
+  await leaveTheTooltip(tab);
+  const kept = await conversationOf(tab);
+  return (kept?.requests ?? []).filter(
+    (each) =>
+      each.isLeft === true &&
+      !(isAPressInTheList(each) && endsTheRequest(each.progress.outcome)),
+  );
+}
+
+export async function takeUp(tab: TabId, id: string) {
+  const changed = await changeTheConversation(
+    tab,
+    (kept) => kept && withTheTalkTakenUp(kept, id),
+  );
+  return requestIn(changed, id);
 }
 
 function beginAnew(tab: TabId) {
@@ -222,7 +316,10 @@ function beginAnew(tab: TabId) {
     return {
       value: newConversation().value,
       requests: requests.filter(
-        (each) => each.id === inTheTooltip || openOfferAt(each) !== undefined,
+        (each) =>
+          each.id === inTheTooltip ||
+          each.isLeft === true ||
+          openOfferAt(each) !== undefined,
       ),
       inTheTooltip,
     };
@@ -237,12 +334,12 @@ async function sendAgain(tab: TabId, id: string) {
   else void goOnWith(tab, id);
 }
 
-async function openBeside(tab: TabId, address: string) {
+export async function openBeside(tab: TabId, address: string) {
   const { index, windowId } = await chrome.tabs.get(tab);
   await chrome.tabs.create({ url: address, index: index + 1, windowId });
 }
 
-async function openTheSignIn(tab: TabId, request: Request | undefined) {
+export async function openTheSignIn(tab: TabId, request: Request | undefined) {
   if (request?.progress.outcome.kind !== "signed-out") return;
   await openBeside(tab, request.progress.outcome.signIn);
 }
@@ -257,36 +354,6 @@ const actsOnARequest = {
   Extract<MessageOfTheChat, { id: string }>["kind"],
   (tab: TabId, id: string) => Promise<unknown>
 >;
-
-export async function answerToAPage(message: MessageOfAPage, tab: TabId) {
-  if (message.kind === "forget") {
-    await forgetInTheTooltip(tab);
-    return undefined;
-  }
-  if (message.kind === "connect") return chrome.runtime.openOptionsPage();
-  if (message.kind === "see") return openBeside(tab, message.address);
-  if (message.kind === "press") {
-    const made = await press(tab, message, true);
-    return made && standingOf(made);
-  }
-  if (message.kind === "send") {
-    const { words, picked } = message;
-    const made = await sendFromTheTooltip(tab, {
-      page: picked.page,
-      words,
-      part: picked.part,
-      textOfThePart: picked.part.text,
-    });
-    return made && standingOf(made);
-  }
-  const kept = await conversationOf(tab);
-  const request = requestIn(kept, kept?.inTheTooltip);
-  if (request === undefined) return undefined;
-  if (message.kind === "sign-in") return openTheSignIn(tab, request);
-  if (message.kind === "look") return standingOf(request);
-  const after = await goOnWith(tab, request.id);
-  return after && standingOf(after);
-}
 
 export async function answerToTheChat(message: MessageOfTheChat, tab: TabId) {
   if (message.kind === "send") return sendAboutThePage(tab, message.words);

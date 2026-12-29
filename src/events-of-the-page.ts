@@ -1,9 +1,11 @@
 import type { Layer } from "pebble/src/layer";
+import type { Pressed } from "pebble/src/place-of-a-press";
 
 export interface Steps {
+  isPointing: () => boolean;
   point: (part: Element | undefined) => void;
-  pick: () => boolean;
-  goBack: () => void;
+  pick: (press: Pressed | undefined) => boolean;
+  goBack: () => boolean;
   changeTheWords: () => void;
 }
 
@@ -30,7 +32,7 @@ const touches = ["touchstart", "touchend"] as const;
 
 const changesOfTheFocus = ["focusin", "focusout", "focus", "blur"] as const;
 
-const eventsThatOnlyTheTooltipKeeps = [
+const eventsThatOnlyPebbleKeeps = [
   "contextmenu",
   "auxclick",
   "keypress",
@@ -93,25 +95,26 @@ export function listenToThePage(
 
   const press = (event: MouseEvent) => {
     const isMadeByAKey = event.type === "click" && event.detail === 0;
-    const isInTheTooltip =
+    const isInPebble =
       isOfPebble(event) &&
       (isMadeByAKey || layer.partOfThePageAt(event) === undefined);
     if (event.isTrusted && event.type === "pointerdown") {
       isOneWithThePressInPebble =
-        !isInTheTooltip && isOneWith(event, lastPressInPebble);
-      if (isInTheTooltip) lastPressInPebble = event;
+        !isInPebble && isOneWith(event, lastPressInPebble);
+      if (isInPebble) lastPressInPebble = event;
     }
-    if (isInTheTooltip) {
+    if (isInPebble) {
       const isOfThePressBefore = event.type === "click" && event.detail > 1;
       if (isOfThePressBefore) takeFromThePage(event);
       else keepFromThePage(event);
       return;
     }
-    if (!event.isTrusted || event.button !== 0) return;
+    if (!steps.isPointing() || !event.isTrusted || event.button !== 0) return;
     if (event.type === "pointerdown") keepFromThePage(event);
     else takeFromThePage(event);
     if (isOneWithThePressInPebble && !isMadeByAKey) return;
-    if (event.type === "pointerup" || isMadeByAKey) steps.pick();
+    if (isMadeByAKey) steps.pick(undefined);
+    else if (event.type === "pointerup") steps.pick(event);
   };
 
   const changeTheFocus = (event: FocusEvent) => {
@@ -122,42 +125,46 @@ export function listenToThePage(
   };
 
   const pressAKey = (event: KeyboardEvent) => {
-    const isInTheTooltip = isOfPebble(event);
-    if (isInTheTooltip) keepFromThePage(event);
+    const isInPebble = isOfPebble(event);
+    if (isInPebble) keepFromThePage(event);
     if (!event.isTrusted || event.isComposing) return;
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !event.repeat && steps.goBack()) {
       takeFromThePage(event);
-      if (event.repeat) return;
       takeTheEscapeUntilItIsLetGo();
-      steps.goBack();
     }
     if (event.key !== "Enter") return;
-    const isOnAButton = layer.tooltip.hasTheFocusOnAButton();
-    if (!event.repeat) isEnterHeldFromAButton = isInTheTooltip && isOnAButton;
-    const isTaken = isInTheTooltip
+    const isOnAButton = layer.hasTheFocusOnAButton();
+    if (!event.repeat) isEnterHeldFromAButton = isInPebble && isOnAButton;
+    const isTaken = isInPebble
       ? event.repeat && (isOnAButton || isEnterHeldFromAButton)
-      : steps.pick();
+      : steps.pick(undefined);
     if (isTaken) takeFromThePage(event);
   };
 
-  const keepWhatIsOfTheTooltip = (event: Event) => {
+  const keepWhatIsOfPebble = (event: Event) => {
     if (!isOfPebble(event)) return;
     keepFromThePage(event);
     if (event.type === "input") steps.changeTheWords();
   };
 
+  const touch = (event: TouchEvent) => {
+    if (steps.isPointing() || isOfPebble(event)) keepFromThePage(event);
+  };
+
   for (const kind of beginningsAndEndsOfAPress)
     addEventListener(
       kind,
-      (event) => layer.tooltip.offered.notice(event),
+      (event) => {
+        for (const offered of layer.offered) offered.notice(event);
+      },
       settings,
     );
   for (const kind of presses) addEventListener(kind, press, settings);
-  for (const kind of touches) addEventListener(kind, keepFromThePage, settings);
+  for (const kind of touches) addEventListener(kind, touch, settings);
   for (const kind of changesOfTheFocus)
     addEventListener(kind, changeTheFocus, settings);
-  for (const kind of eventsThatOnlyTheTooltipKeeps)
-    addEventListener(kind, keepWhatIsOfTheTooltip, settings);
+  for (const kind of eventsThatOnlyPebbleKeeps)
+    addEventListener(kind, keepWhatIsOfPebble, settings);
   addEventListener("keydown", pressAKey, settings);
   addEventListener(
     "pointerover",

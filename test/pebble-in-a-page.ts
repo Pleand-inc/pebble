@@ -105,6 +105,21 @@ export async function styleIn(page: Page, selector: string) {
   }, selector);
 }
 
+export async function buttonOfPebble(page: Page, name: string) {
+  const button = await page.waitForSelector(
+    `::-p-aria([role="button"][name="${name}"])`,
+    { visible: true, timeout: 5_000 },
+  );
+  assert.ok(button, `pebble has no button ${name}`);
+  return button;
+}
+
+export async function pressInPebble(page: Page, name: string, count = 1) {
+  await page.bringToFront();
+  await (await buttonOfPebble(page, name)).click({ count });
+  await untilDrawn(page);
+}
+
 export function holdsPebble(page: Page) {
   return page.evaluate(
     () => document.querySelector('[popover="manual"]:not([id])') !== null,

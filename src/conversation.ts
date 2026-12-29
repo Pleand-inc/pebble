@@ -1,6 +1,11 @@
 import { didWhatWasAsked, endsTheRequest } from "pebble/src/ends-of-a-request";
-import { part, pressed, refused } from "pebble/src/protocol";
-import { outcome } from "pebble/src/standing";
+import {
+  part,
+  pressed,
+  refused,
+  talk as talkOfAPart,
+} from "pebble/src/protocol";
+import { outcome, seen } from "pebble/src/standing";
 import type { Outcome, Standing } from "pebble/src/standing";
 import * as z from "zod/mini";
 
@@ -11,6 +16,8 @@ const sent = z.object({
   words: z.string(),
   part: z.optional(part),
   textOfThePart: z.optional(z.string()),
+  talk: z.optional(talkOfAPart),
+  seen: z.optional(seen),
   accepts: z.optional(pressed),
 });
 
@@ -31,6 +38,7 @@ const request = z.object({
   sent,
   progress,
   isPressed: z.optional(z.boolean()),
+  isLeft: z.optional(z.boolean()),
 });
 
 export type Request = z.infer<typeof request>;
@@ -47,6 +55,7 @@ const goesOn = new Set<Outcome["kind"]>(["sending", "working"]);
 
 const goesOnOnceTaken = new Set<Outcome["kind"]>([
   "unreachable",
+  "late",
   "unreadable",
   "signed-out",
   "no-access",
@@ -70,6 +79,25 @@ export async function conversationOf(tab: TabId) {
   return readConversation(kept[key]);
 }
 
+export function withoutWhatWasSeen(asked: Request) {
+  if (asked.sent.seen === undefined) return asked;
+  return {
+    ...asked,
+    sent: { ...asked.sent, seen: undefined },
+  } satisfies Request;
+}
+
+function keep(key: string, changed: Conversation) {
+  return chrome.storage.session.set({ [key]: changed }).catch(() =>
+    chrome.storage.session.set({
+      [key]: {
+        ...changed,
+        requests: changed.requests.map(withoutWhatWasSeen),
+      },
+    }),
+  );
+}
+
 export function changeTheConversation(
   tab: TabId,
   change: (kept: Conversation | undefined) => Conversation | undefined,
@@ -77,8 +105,7 @@ export function changeTheConversation(
   const key = keyOfTheConversation(tab);
   return navigator.locks.request(key, async () => {
     const changed = change(await conversationOf(tab));
-    if (changed !== undefined)
-      await chrome.storage.session.set({ [key]: changed });
+    if (changed !== undefined) await keep(key, changed);
     return changed;
   });
 }
@@ -115,7 +142,7 @@ export function openOfferAt({
 
 export function standingOf(asked: Request) {
   const { id, isPressed, progress: now } = asked;
-  const { page, words, accepts } = asked.sent;
+  const { page, words, accepts, textOfThePart } = asked.sent;
   const { kind } = now.outcome;
   return {
     id,
@@ -123,13 +150,15 @@ export function standingOf(asked: Request) {
     isWaiting: goesOn.has(kind) || (now.isTaken && goesOnOnceTaken.has(kind)),
     words,
     page,
+    textOfThePart,
+    talk: asked.sent.talk,
     accepts,
     isPressed,
   } satisfies Standing;
 }
 
-function withoutThePart({ page, words, textOfThePart, accepts }: Sent) {
-  return { page, words, textOfThePart, accepts } satisfies Sent;
+function withoutThePart({ page, words, textOfThePart, talk, accepts }: Sent) {
+  return { page, words, textOfThePart, talk, accepts } satisfies Sent;
 }
 
 function movedOn(before: Request, next: Progress) {
@@ -141,14 +170,42 @@ function movedOn(before: Request, next: Progress) {
       ? withoutThePart(before.sent)
       : before.sent,
     progress: next,
+    isLeft: before.isLeft,
   } satisfies Request;
+}
+
+export function withLeft(
+  { value, inTheTooltip, requests }: Conversation,
+  id: string,
+) {
+  return {
+    value,
+    inTheTooltip: inTheTooltip === id ? undefined : inTheTooltip,
+    requests: requests.map((each) =>
+      each.id === id ? { ...each, isLeft: true } : each,
+    ),
+  } satisfies Conversation;
+}
+
+export function withTheTalkTakenUp(kept: Conversation, id: string) {
+  const talk = requestIn(kept, id)?.sent.talk?.conversation;
+  if (talk === undefined) return undefined;
+  return {
+    value: kept.value,
+    inTheTooltip: id,
+    requests: kept.requests.map((each) =>
+      each.sent.talk?.conversation === talk
+        ? { ...each, isLeft: undefined }
+        : each,
+    ),
+  } satisfies Conversation;
 }
 
 export function withThePress(kept: Conversation, id: string, at: string) {
   const before = requestIn(kept, at);
   const offer = before && openOfferAt(before);
   if (before === undefined || offer === undefined) return undefined;
-  const { page } = before.sent;
+  const { page, talk } = before.sent;
   return {
     value: kept.value,
     inTheTooltip: kept.inTheTooltip,
@@ -162,6 +219,7 @@ export function withThePress(kept: Conversation, id: string, at: string) {
         sent: {
           page,
           words: "",
+          talk,
           accepts: { ...offer, madeBy: before.progress.server },
         },
         progress: { isTaken: false, outcome: { kind: "sending" } },

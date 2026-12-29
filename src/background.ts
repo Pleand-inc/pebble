@@ -1,7 +1,11 @@
+import { answerToAPage } from "pebble/src/answers-to-a-page";
+import type { PageThatAsks } from "pebble/src/answers-to-a-page";
 import { forgetTheTab } from "pebble/src/conversation";
 import type { TabId } from "pebble/src/conversation";
-import { answerToAPage, answerToTheChat } from "pebble/src/requests";
+import { beginWithAnotherServer } from "pebble/src/kept-drafts";
+import { answerToTheChat } from "pebble/src/requests";
 import { messageOfAPage, messageOfTheChat } from "pebble/src/standing";
+import { forgetWhereItIsOn, setTheScripts } from "pebble/src/staying-on";
 import { words } from "pebble/src/words";
 
 const usual = { mark: "", title: chrome.runtime.getManifest().name };
@@ -18,21 +22,9 @@ async function pressIn(tabId: TabId) {
   await chrome.action.setTitle({ tabId, title });
 }
 
-async function openTheChat(tabId: TabId) {
-  void chrome.sidePanel.setOptions({
-    tabId,
-    path: `chat.html?tab=${tabId}` as const,
-    enabled: true,
-  });
-  await chrome.sidePanel.open({ tabId });
-}
-
-function answerInAPage(received: unknown, tab: TabId) {
+function answerInAPage(received: unknown, page: PageThatAsks) {
   const { data } = messageOfAPage.safeParse(received);
-  if (data === undefined) return undefined;
-  return data.kind === "open-the-chat"
-    ? openTheChat(tab)
-    : answerToAPage(data, tab);
+  return data && answerToAPage(data, page);
 }
 
 function answerInTheChat(received: unknown, address: string) {
@@ -44,10 +36,12 @@ function answerInTheChat(received: unknown, address: string) {
 
 function answerFor(
   received: unknown,
-  { tab, url = "" }: chrome.runtime.MessageSender,
+  { tab, url: address = "" }: chrome.runtime.MessageSender,
 ) {
-  if (tab?.id !== undefined) return answerInAPage(received, tab.id);
-  return URL.canParse(url) ? answerInTheChat(received, url) : undefined;
+  if (!URL.canParse(address)) return undefined;
+  return tab?.id === undefined
+    ? answerInTheChat(received, address)
+    : answerInAPage(received, { tab: tab.id, address });
 }
 
 chrome.action.onClicked.addListener(({ id }) => {
@@ -63,4 +57,18 @@ chrome.runtime.onMessage.addListener((received, sender, respond) => {
 
 chrome.tabs.onRemoved.addListener((tab) => {
   void forgetTheTab(tab);
+  void forgetWhereItIsOn(tab);
 });
+
+chrome.storage.local.onChanged.addListener(({ server }) => {
+  if (server !== undefined) void beginWithAnotherServer();
+});
+
+for (const changed of [
+  chrome.permissions.onAdded,
+  chrome.permissions.onRemoved,
+  chrome.runtime.onInstalled,
+])
+  changed.addListener(() => {
+    void setTheScripts();
+  });

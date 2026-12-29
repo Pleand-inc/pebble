@@ -14,6 +14,14 @@ import {
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import { contrastOf, isLight } from "pebble/test/contrast";
 import {
+  connectTo,
+  draft,
+  giveTheAccessTo,
+  letChromeGiveTheAccessTo,
+  openTheShop,
+  turnOnWithTheDraft,
+} from "pebble/test/draft-of-a-server";
+import {
   connect,
   connected,
   connectIn,
@@ -27,6 +35,7 @@ import {
 import { eventually } from "pebble/test/pebble-in-a-page";
 import { openAndSend, untilTold } from "pebble/test/sending-in-a-page";
 import { answering, startAServer } from "pebble/test/server-for-pebble";
+import { untilThePageShows } from "pebble/test/what-stands-on-the-page";
 import type { Page } from "puppeteer-core";
 
 let running: BrowserWithPebble;
@@ -111,6 +120,7 @@ test("connecting: The browser starts again", async () => {
 });
 
 test("connecting: Addresses that are taken", async () => {
+  await letChromeGiveTheAccessTo(running, "http://localhost:3000");
   const page = await openTheOptions(running);
   for (const address of [
     "https://example.com",
@@ -153,6 +163,24 @@ test("connecting: The access of a server that is changed", async () => {
   await eventually(async () => {
     assert.deepEqual(await accessIn(page), ["http://127.0.0.1:3000/*"]);
   });
+});
+
+test("connecting: The access to a page and another server", async () => {
+  using server = await connectTo(running, draft());
+  await giveTheAccessTo(running, running.shop);
+  const options = await openTheOptions(running);
+  await connectIn(options, server.address);
+  assert.deepEqual(
+    (await accessIn(options)).toSorted(),
+    [`${server.address}/*`, `${running.shop}/*`].toSorted(),
+  );
+  using other = await connectTo(running, draft());
+  await eventually(async () => {
+    assert.deepEqual(await accessIn(options), [`${other.address}/*`]);
+  });
+  const page = await openTheShop(running);
+  await turnOnWithTheDraft(running, page, other);
+  await untilThePageShows(page, { acts: ["허용", "닫기"] });
 });
 
 test("connecting: The person refuses the access", async () => {
@@ -226,7 +254,7 @@ test("connecting: The options before and after a server is connected", async () 
     const { whatGoesOut, boxes } = await shownInTheOptions(page);
     assert.equal(
       whatGoesOut,
-      "보내기를 누르면 페이지 주소, 고른 부분, 적은 내용이 이 서버로 가요. 이 서버에 로그인한 계정으로 보내요",
+      "pebble을 켜면 페이지 주소가 이 서버로 가요. 보내기를 누르면 고른 부분과 적은 내용, 화면에 있는 글과 모양도 가요. 이 서버에 로그인한 계정으로 보내요",
     );
     assert.ok(boxes.whatGoesOut && boxes.field);
     const { y, height } = boxes.whatGoesOut;

@@ -1,5 +1,5 @@
-import { answer } from "pebble/src/protocol";
 import type { Outcome } from "pebble/src/standing";
+import type * as z from "zod/mini";
 
 const longestWait = 20_000;
 
@@ -20,10 +20,17 @@ export function serverAt(written: string) {
   return isSafe && !holdsAStar ? origin : undefined;
 }
 
-function accessTo(server: string) {
-  const { protocol, hostname, port } = new URL(server);
+export function accessTo(origin: string) {
+  const { protocol, hostname, port } = new URL(origin);
   const askedPort = port === "" ? usualPorts.get(protocol) : port;
   return `${protocol}//${hostname}:${askedPort}/*` as const;
+}
+
+export async function hasAccessTo(origin: string) {
+  return (
+    serverAt(origin) !== undefined &&
+    chrome.permissions.contains({ origins: [accessTo(origin)] })
+  );
 }
 
 async function giveBackTheAccessBut(kept: string | undefined) {
@@ -42,6 +49,7 @@ export async function currentServer() {
 export async function connect(server: string) {
   const access = accessTo(server);
   if (!(await chrome.permissions.request({ origins: [access] }))) return false;
+  if ((await currentServer()) === server) return true;
   await chrome.storage.local.set({ server });
   await giveBackTheAccessBut(access);
   return true;
@@ -52,15 +60,7 @@ export async function disconnect() {
   await giveBackTheAccessBut(undefined);
 }
 
-function read(text: string) {
-  try {
-    return answer.safeParse(JSON.parse(text)).data;
-  } catch {
-    return undefined;
-  }
-}
-
-function isOf(server: string, address: string) {
+export function isOf(server: string, address: string) {
   return URL.canParse(address) && new URL(address).origin === server;
 }
 
@@ -74,19 +74,45 @@ async function textFrom(address: string, body: unknown) {
     cache: "no-store",
     signal: AbortSignal.timeout(longestWait),
   });
-  return response.text();
+  return { text: await response.text() };
 }
 
-export async function ask(server: string, path: string, body: unknown) {
-  const hasAccess = await chrome.permissions.contains({
-    origins: [accessTo(server)],
-  });
-  if (!hasAccess) return { kind: "no-access" } satisfies Outcome;
-  const text = await textFrom(`${server}${path}`, body).catch(() => undefined);
-  if (text === undefined) return { kind: "unreachable" } satisfies Outcome;
-  const answered = read(text);
+function whyNoTextCame(failure: unknown) {
+  const isLate =
+    failure instanceof DOMException && failure.name === "TimeoutError";
+  return {
+    kind: isLate ? "late" : "unreachable",
+  } as const satisfies Outcome;
+}
+
+function readAs<Schema extends z.ZodMiniType>(schema: Schema, text: string) {
+  try {
+    return schema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+interface Answered {
+  kind: string;
+  signIn?: string;
+}
+
+export async function ask<Schema extends z.ZodMiniType<Answered>>(
+  address: string,
+  body: unknown,
+  schema: Schema,
+) {
+  const { origin } = new URL(address);
+  if (!(await hasAccessTo(origin)))
+    return { kind: "no-access" } as const satisfies Outcome;
+  const came = await textFrom(address, body).catch(whyNoTextCame);
+  if ("kind" in came) return came;
+  const answered = readAs(schema, came.text);
   const isReadable =
     answered !== undefined &&
-    (answered.kind !== "signed-out" || isOf(server, answered.signIn));
-  return isReadable ? answered : ({ kind: "unreadable" } satisfies Outcome);
+    (answered.signIn === undefined || isOf(origin, answered.signIn));
+  return isReadable
+    ? answered
+    : ({ kind: "unreadable" } as const satisfies Outcome);
 }

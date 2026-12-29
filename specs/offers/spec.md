@@ -22,7 +22,7 @@ At an answer `said`, `changed`, `not-allowed` or `failed` with `see`, the toolti
 
 ### Requirement: A change that is seen elsewhere is told as such
 
-After the answer `changed` with `see` the tooltip and the chat SHALL say `바꿨어요. 새 탭에서 보기를 누르면 보여요` without the button `새로고침`, also when the page is loaded again and when the tab shows another page.
+After the answer `changed` with `see` and without a draft the tooltip and the chat SHALL say `바꿨어요. 새 탭에서 보기를 누르면 보여요` without the button `새로고침`, also when the page is loaded again and when the tab shows another page.
 
 #### Scenario: The page is loaded again after a change of a copy
 
