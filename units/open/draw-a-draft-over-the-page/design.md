@@ -29,16 +29,21 @@ Non-goals:
 
 | Module | Where it runs | What it does |
 | --- | --- | --- |
-| `src/draft.ts` | worker, page | The shape of a draft, and which of its states can be read |
+| `src/draft.ts`, `src/answers.ts`, `src/numbers.ts` | worker, page | The shape of a draft, of the answers of a server and of the numbers in them |
 | `src/kept-drafts.ts` | worker | Asks for the draft, takes back, settles, keeps the newest draft of each address and tells the pages |
 | `src/staying-on.ts` | worker | In which tabs pebble is on, the access to an address, and the script that runs at a load |
-| `src/early.ts` | page, before its first element | Hides the page until the draft is drawn, and starts pebble in a tab that is on |
-| `src/drawing.ts` | page | Draws a draft, watches the page, and gives the original back |
+| `src/answers-to-a-page.ts`, `src/telling-the-worker.ts` | worker; page | The two ends of the messages between a page and the worker |
+| `src/early.ts`, `src/mark-of-the-tab.ts` | page, before its first element | Hides the page until the draft is drawn, and starts pebble in a tab that is on; the mark of such a tab |
+| `src/pebble.ts` | page | Turns pebble on and off, and does what the presses of the bar say |
+| `src/draft-of-the-page.ts` | page | The newest draft that the page knows, and whether the server keeps one |
+| `src/drawing.ts`, `src/readable-states.ts`, `src/wanted-of-a-draft.ts` | page | Draws a draft, watches the page, and gives the original back; which states can be read; what they want of the page |
 | `src/looks.ts`, `src/written.ts`, `src/places.ts`, `src/products.ts` | page | The looks as a sheet; the texts and the addresses of images; the moves and the removals; where the page shows a product |
-| `src/original-page.ts` | page | The elements of the page without the draft, for each selector |
-| `src/seen.ts`, `src/selectors.ts` | page | What a request tells of the page |
-| `src/tools.ts`, `src/bar.ts`, `src/list-of-changes.ts`, `src/pins.ts`, `src/hint.ts`, `src/icons.ts` | page | What the presses of the bar do, the bar, the list, the pins, the hint and the drawings of the buttons |
-| `src/sending.ts`, `src/tooltip.ts`, `src/layer.ts`, `src/events-of-the-page.ts` | page | The tooltip as before, with a talk |
+| `src/original-page.ts`, `src/ancestors.ts` | page | The elements of the page without the draft, for each selector |
+| `src/seen.ts`, `src/selectors.ts`, `src/visibility.ts`, `src/values-of-a-page.ts`, `src/size-of-a-body.ts` | page | What a request tells of the page, and how much of it |
+| `src/bar.ts`, `src/list-of-changes.ts`, `src/icons.ts` | page | The bar, the list and the drawings of the buttons |
+| `src/hint.ts`, `src/what-the-hint-tells.ts` | page | The hint, and its sentences |
+| `src/pins.ts`, `src/talks-on-the-page.ts`, `src/place-of-a-press.ts`, `src/uuid.ts` | page | The pins, the talk that each opens, the point of a pin in its element and the name of a new talk |
+| `src/sending.ts`, `src/work-that-was-left.ts`, `src/tooltip.ts`, `src/layer.ts`, `src/events-of-the-page.ts` | page | The tooltip as before, with a talk, and the requests that go on after it went elsewhere |
 
 ## Decisions
 
