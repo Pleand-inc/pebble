@@ -145,6 +145,11 @@ Non-goals:
 
 - Reason: it is how one person looks at one page. The draft is the state of the site, and is drawn in each tab with pebble on.
 
+### A tooltip covers the name of a tool
+
+- Decision: where the tooltip of a part close over the bar and the name of a button of the bar meet, the tooltip is drawn over the name.
+- Reason: the words in the field are what the person is writing. The label of the button tells the same name, and the pointer shows it again when no tooltip stands there.
+
 ### `seen` holds no typed value
 
 - Decision: the values of fields are left out, also where the page writes them into an attribute, and hidden elements are left out.
@@ -164,7 +169,11 @@ Non-goals:
 
 65 requirements were searched. The search returned 181 clauses, 48 clauses that were not shown or shown in part, and 14 behaviors.
 
+A second run searched the requirement `Each tool shows its name` alone: 3 clauses, 0 clauses that were not shown, 2 behaviors.
+
 Ended: 2026-12-29T06:12:23Z
+
+Ended: 2026-12-29T08:40:13Z
 
 Cut:
 
@@ -219,6 +228,8 @@ Added:
 | pebble overrides `!important` in the attribute `style` | "in the attribute `style` of an element SHALL stay" | `A look in the attribute of an element` |
 | One pin lies over another | "they SHALL stand side by side" | `Three talks at one point` |
 | The document holds no field of a drawing | | `The version of the document` |
+| The name of a tool takes a press that is for the page under it | "SHALL take no pointer" | `A press at the name of a tool` |
+| The name of a tool is drawn over the words or over `보내기` of a tooltip | "It SHALL cover nothing of the hint, of the list and of a tooltip" | `A tooltip over the place of a name` |
 
 Asked:
 

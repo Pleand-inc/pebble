@@ -32,6 +32,7 @@ import {
   talk,
   text,
   turnOnWithTheDraft,
+  wordsSentTo,
 } from "pebble/test/draft-of-a-server";
 import { connect, disconnect } from "pebble/test/options-of-pebble";
 import {
@@ -206,6 +207,66 @@ test("bar: The names of the tools", async () => {
   await openTheList(page);
   assert.equal((await toolsIn(page)).boxOfTheHint, undefined);
   await pointAtEach();
+});
+
+async function boxOfTheNameSeen(page: Page, name: string) {
+  assert.deepEqual((await toolsIn(page)).names, [name]);
+  const box = await (await shownInPebble(page, ".name")).boundingBox();
+  assert.ok(box, `${name} has no box`);
+  return box;
+}
+
+test("bar: A press at the name of a tool", async () => {
+  const page = await running.open(
+    pageOf(
+      '<a id="link" href="#place">link</a>',
+      "a { position: fixed; inset: auto 0 0; height: 200px }",
+    ),
+  );
+  await pressTheActionIn(page, running.extension);
+  for (let count = 0; count < 12; count += 1) {
+    if ((await toolsIn(page)).names.includes(pointing)) break;
+    await page.keyboard.press("Tab");
+  }
+  await page.keyboard.press("Space");
+  assert.deepEqual((await toolsIn(page)).on, []);
+  const { x, y } = middleOf(await boxOfTheNameSeen(page, pointing));
+  await page.mouse.click(x, y);
+  assert.deepEqual((await toolsIn(page)).on, []);
+  assert.equal(new URL(page.url()).hash, "#place");
+});
+
+test("bar: A tooltip over the place of a name", async () => {
+  using shop = await openWithADraft(
+    running,
+    draft([change([redPart])]),
+    pageOf(
+      '<div id="part"></div>',
+      "#part { position: fixed; left: 340px; top: 753px; width: 30px; height: 20px }",
+    ),
+  );
+  const { server, page } = shop;
+  await click(page, "#part");
+  await page.keyboard.type("words");
+  const button = await buttonOfPebble(page, "반영 1");
+  await button.hover();
+  const clip = await boxOfTheNameSeen(page, "반영");
+  const drawnThere = () => page.screenshot({ clip, encoding: "base64" });
+  const besideTheName = await drawnThere();
+  await page.mouse.move(10, 300);
+  assert.deepEqual((await toolsIn(page)).names, []);
+  assert.ok(
+    besideTheName === (await drawnThere()),
+    "the name is drawn over the tooltip",
+  );
+  await button.hover();
+  const { x, y } = middleOf(clip);
+  await page.mouse.click(x, y);
+  await untilItIs(
+    () => wordsSentTo(server).length === 1,
+    "the press at the place of the name sent nothing",
+  );
+  assert.equal(wordsSentTo(server)[0]?.words, "words");
 });
 
 test("bar: A link while the tool is off", async () => {

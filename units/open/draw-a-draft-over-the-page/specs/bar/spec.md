@@ -25,12 +25,22 @@ While pebble is on, a bar named `화면 도구` SHALL stand at the lower edge of
 
 ### Requirement: Each tool shows its name
 
-The name of a button of the bar SHALL be seen while the pointer is over it and while it has the focus from the keyboard. It SHALL cover nothing of the hint and of the list.
+The name of a button of the bar SHALL be seen while the pointer is over it and while it has the focus from the keyboard. It SHALL cover nothing of the hint, of the list and of a tooltip, and SHALL take no pointer.
 
 #### Scenario: The names of the tools
 
 - **WHEN** the pointer goes over each of the five buttons, and the person then goes through them with Tab, with the hint over the bar and then with the list alone over it
 - **THEN** the name of that button alone is seen each time, inside a window of 320 pixels too, and stands under the hint and under the list
+
+#### Scenario: A press at the name of a tool
+
+- **WHEN** a link of the page lies under the place of the name of `의견 남기기`, and the person turns that tool off with Space and presses at a point of the name, which is still seen
+- **THEN** the link opens, and the tool stays off
+
+#### Scenario: A tooltip over the place of a name
+
+- **WHEN** the tooltip of a part close over the bar holds written words and stands over the place of the name of `반영`, and the pointer goes over `반영` and then presses `보내기` at a point of that place
+- **THEN** the tooltip is seen whole there while the pointer is over `반영`, and the press sends the words
 
 ### Requirement: The page is used as usual while no tool points
 
