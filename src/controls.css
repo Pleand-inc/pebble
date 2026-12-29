@@ -1,0 +1,56 @@
+:host,
+:root {
+  --surface: light-dark(#ffffff, #1f2937);
+  --text: light-dark(#111827, #f9fafb);
+  --ground: light-dark(#e5e7eb, #374151);
+  --quiet: light-dark(#4b5563, #d1d5db);
+  --edge: light-dark(#6b7280, #9ca3af);
+  --accent: light-dark(#1e3a8a, #93c5fd);
+  --text-on-accent: light-dark(#ffffff, #111827);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+label {
+  font-weight: 600;
+}
+
+input,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+button {
+  width: 112px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font: inherit;
+  font-weight: 600;
+}
+
+.second {
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+}
+
+:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

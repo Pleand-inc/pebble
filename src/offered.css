@@ -1,0 +1,53 @@
+.offered,
+.offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.offered p,
+.whose {
+  margin: 0;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+.place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+.offer {
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+
+.what-it-does {
+  white-space: pre-wrap;
+}
+
+.told > .what-it-does {
+  margin-top: 4px;
+}
+
+.press {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.press > button {
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px dashed var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}

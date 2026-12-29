@@ -1,20 +1,42 @@
 {
-  "name": "pebble-repository",
+  "name": "pebble",
+  "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    "./src/*.css": "./src/*.css",
+    "./src/*": "./src/*.ts",
+    "./scripts/*": "./scripts/*.ts",
+    "./test/*": "./test/*.ts"
+  },
   "scripts": {
     "prepare": "husky",
+    "build": "node scripts/build.ts",
+    "browser:install": "node scripts/install-the-browser.ts",
+    "check": "pnpm run comments:check && pnpm run workflows:check && pnpm run specs:check && pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm run test",
     "comments:check": "node code-checks/scripts/find-comments.ts",
-    "spec-units": "cargo run --quiet --release --locked --manifest-path spec-units/Cargo.toml --",
-    "specs:check": "pnpm run --silent spec-units check"
+    "workflows:check": "node code-checks/scripts/check-workflows.ts --runner ubuntu-24.04",
+    "spec-units": "node code-checks/scripts/run-a-released-tool.ts spec-units",
+    "specs:check": "pnpm run --silent spec-units check",
+    "format": "code-checks/node_modules/.bin/oxfmt --config code-checks/oxfmtrc.json src scripts test commitlint.config.ts",
+    "format:check": "code-checks/node_modules/.bin/oxfmt --check --config code-checks/oxfmtrc.json src scripts test commitlint.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint": "PATH=\"$PWD/code-checks/node_modules/.bin:$PATH\" oxlint --deny-warnings",
+    "test": "pnpm run browser:install && node --test --test-concurrency=2 --test-timeout=120000 \"test/*.test.ts\""
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@puppeteer/browsers": "3.3.3",
+    "@types/chrome": "0.3.10",
     "@types/node": "26.6.11",
     "code-checks": "link:./code-checks",
     "husky": "9.1.7",
-    "tsrs": "7.1.0-rc.1"
+    "puppeteer-core": "26.3.0",
+    "rolldown": "1.6.0",
+    "tsrs": "7.1.0-rc.1",
+    "zod": "4.6.7"
   },
   "devEngines": {
     "packageManager": {
