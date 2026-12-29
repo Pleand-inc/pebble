@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { OutgoingHttpHeaders } from "node:http";
+import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,22 +15,39 @@ export const repository = join(import.meta.dirname, "..");
 
 export const windowOfTheTests = { width: 1000, height: 800 } as const;
 
-function servePages() {
-  const pages = new Map<
-    string,
-    { html: string; headers: OutgoingHttpHeaders }
-  >();
+export type PageOfTheShop = (response: ServerResponse) => void;
+
+export function whole(html: string, headers: OutgoingHttpHeaders = {}) {
+  return ((response) => {
+    response
+      .writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        ...headers,
+      })
+      .end(html);
+  }) satisfies PageOfTheShop;
+}
+
+async function listenWith(pages: ReadonlyMap<string, PageOfTheShop>) {
   const server = createServer(({ url = "/" }, response) => {
     const [path = "/"] = url.split("?");
     const page = pages.get(path);
-    response
-      .writeHead(page === undefined ? 404 : 200, {
-        "content-type": "text/html; charset=utf-8",
-        ...page?.headers,
-      })
-      .end(page?.html);
+    if (page === undefined) response.writeHead(404).end();
+    else page(response);
   });
-  return { pages, server };
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string")
+    throw new Error("the server of the tests has no port");
+  return {
+    port: address.port,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
 }
 
 async function untilTheActionIsHeard(browser: Browser, { id }: Extension) {
@@ -66,11 +83,7 @@ export async function loadPebble(folder: string, profile: string) {
   return { browser, extension };
 }
 
-const hostsOfTheServers = [
-  "https://*/*",
-  "http://localhost/*",
-  "http://127.0.0.1/*",
-];
+const hostsOfTheServers = ["https://*/*", "http://127.0.0.1/*"];
 
 export async function inTheSettingsOfChrome(browser: Browser, calls: string[]) {
   const page = await browser.newPage();
@@ -111,18 +124,12 @@ export async function startABrowserWithPebble(hostsOfTheManifest?: string[]) {
   if (hostsOfTheManifest !== undefined)
     holdInTheManifest(folder, hostsOfTheManifest);
 
-  const { pages, server } = servePages();
+  const pages = new Map<string, PageOfTheShop>();
+  const [first, second] = [await listenWith(pages), await listenWith(pages)];
   starting.defer(() => {
-    server.closeAllConnections();
-    server.close();
+    first.close();
+    second.close();
   });
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  if (address === null || typeof address === "string")
-    throw new Error("the server of the tests has no port");
-  const { port } = address;
 
   const { browser, extension } = await loadPebble(
     folder,
@@ -133,24 +140,35 @@ export async function startABrowserWithPebble(hostsOfTheManifest?: string[]) {
   if (hostsOfTheManifest === undefined)
     await letChromeGrantWithoutAQuestion(browser, extension);
 
-  const serve = (html: string, headers: OutgoingHttpHeaders = {}) => {
+  const serve = (html: string, headers?: OutgoingHttpHeaders) => {
     const path = `/${pages.size}` as const;
-    pages.set(path, { html, headers });
+    pages.set(path, whole(html, headers));
     return path;
   };
 
   const started = starting.move();
+  const shop = `http://localhost:${first.port}` as const;
   return {
     browser,
     extension,
+    shop,
+    anotherShop: `http://localhost:${second.port}` as const,
+    putAt(path: string, page: PageOfTheShop) {
+      pages.set(path, page);
+      return `${shop}${path}` as const;
+    },
     addressOf: (html: string, headers?: OutgoingHttpHeaders) =>
-      `http://127.0.0.1:${port}${serve(html, headers)}` as const,
+      `${shop}${serve(html, headers)}` as const,
     addressAtAnotherSiteOf: (html: string, headers?: OutgoingHttpHeaders) =>
-      `http://localhost:${port}${serve(html, headers)}` as const,
+      `http://elsewhere.localhost:${first.port}${serve(html, headers)}` as const,
     async open(html: string, headers?: OutgoingHttpHeaders) {
       const page = await browser.newPage();
       await page.goto(this.addressOf(html, headers));
       return page;
+    },
+    async closeThePagesOfTheShops() {
+      for (const page of await browser.pages())
+        if (page.url().startsWith("http://")) await page.close();
     },
     close: () => started.disposeAsync(),
   };

@@ -5,19 +5,28 @@ import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import { openTheChat } from "pebble/test/chat-of-pebble";
 import { contrastOf } from "pebble/test/contrast";
-import { connect } from "pebble/test/options-of-pebble";
+import {
+  change,
+  draft,
+  openWithADraft,
+  placeAt,
+  redPart,
+  talk,
+} from "pebble/test/draft-of-a-server";
+import { connect, disconnect } from "pebble/test/options-of-pebble";
 import {
   assertPicked,
   boxIn,
+  buttonOfPebble,
   click,
   composeALetter,
   eventually,
   heardIn,
-  holdsPebble,
   listeningTo,
   middleOf,
   pageOf,
   pointAt,
+  pressInPebble,
   pressTheActionIn,
   shownIn,
   styleIn,
@@ -29,7 +38,14 @@ import {
   untilTold,
 } from "pebble/test/sending-in-a-page";
 import { startAServer, working } from "pebble/test/server-for-pebble";
+import {
+  openTheList,
+  toolsIn,
+  usualTools,
+} from "pebble/test/what-stands-on-the-page";
 import type { Page } from "puppeteer-core";
+
+const pointing = "의견 남기기";
 
 let running: BrowserWithPebble;
 
@@ -424,10 +440,15 @@ test("picking: Escape while nothing is picked", async () => {
   const page = await openWithPebbleOn(pageThatListensToKeys);
   await pointAt(page, "#part");
   await page.keyboard.press("Escape");
-  assert.equal(await holdsPebble(page), false);
+  assert.partialDeepStrictEqual(await toolsIn(page), {
+    tools: usualTools,
+    on: [],
+    isPointed: false,
+  });
   assert.deepEqual(await heardIn(page), []);
-  await pressTheActionIn(page, running.extension);
-  assert.equal(await holdsPebble(page), true);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await heardIn(page), ["keydown", "keyup"]);
+  assert.deepEqual((await toolsIn(page)).tools, usualTools);
 });
 
 test("picking: Escape over an open dialog of the page", async () => {
@@ -453,6 +474,7 @@ test("picking: Escape while a letter is composed", async () => {
   await composeALetter(page);
   await page.keyboard.press("Escape");
   await assertNothingPicked(page);
+  assert.deepEqual((await toolsIn(page)).on, [pointing]);
   await click(page, "#part");
   await composeALetter(page);
   await page.keyboard.press("Escape");
@@ -466,7 +488,43 @@ test("picking: Escape held down", async () => {
   await page.keyboard.down("Escape");
   await page.keyboard.up("Escape");
   await assertNothingPicked(page);
+  assert.deepEqual((await toolsIn(page)).on, [pointing]);
   assert.deepEqual(await heardIn(page), []);
+});
+
+test("picking: Escape with the list open", async () => {
+  using shop = await openWithADraft(running, draft([change([redPart])]));
+  const { page } = shop;
+  await openTheList(page);
+  await click(page, "#part");
+  await assertPicked(page, "#part");
+  await page.keyboard.press("Escape");
+  await assertNothingPicked(page);
+  assert.ok((await toolsIn(page)).list);
+  await page.keyboard.press("Escape");
+  const { list, on } = await toolsIn(page);
+  assert.deepEqual({ list, on }, { list: undefined, on: [pointing] });
+  await page.keyboard.press("Escape");
+  assert.deepEqual((await toolsIn(page)).on, []);
+});
+
+test("picking: The pointer over the bar, the list and a pin", async () => {
+  const place = placeAt("#part", { x: 0.9, y: 0.9 });
+  using shop = await openWithADraft(
+    running,
+    draft([change([redPart])], { talks: [talk({ place })] }),
+  );
+  const { page } = shop;
+  await openTheList(page);
+  const { bar, boxOfTheList, pins } = await toolsIn(page);
+  for (const box of [bar, boxOfTheList, pins[0]?.box]) {
+    assert.ok(box);
+    await pointAt(page, "#part");
+    await assertOutlined(page, "#part");
+    const { x, y } = middleOf(box);
+    await page.mouse.move(x, y);
+    assert.equal((await toolsIn(page)).isPointed, false);
+  }
 });
 
 const hint = '::-p-aria([role="status"])';
@@ -480,8 +538,18 @@ async function textOfTheHint(page: Page) {
   return texts.filter((text) => text !== "");
 }
 
+const sentence = "바꿀 곳을 눌러 주세요";
+
+test("picking: No tool in the hand", async () => {
+  const page = await openWithPebbleOn(pageOf('<p id="part">part</p>'));
+  await pressInPebble(page, pointing);
+  assert.equal((await toolsIn(page)).boxOfTheHint, undefined);
+  await pressInPebble(page, pointing);
+  assert.equal((await toolsIn(page)).hint, sentence);
+});
+
 test("picking: Before and after a pick", async () => {
-  const sentence = "바꿀 곳을 눌러 주세요. Esc를 누르면 꺼져요";
+  await disconnect(running);
   const page = await openWithPebbleOn(pageOf('<p id="part">part</p>'));
   assert.deepEqual(await textOfTheHint(page), [sentence]);
   await click(page, "#part");
@@ -495,17 +563,12 @@ test("picking: The place of the hint", async () => {
   const page = await openWithPebbleOn(pageOf('<p id="part">part</p>'));
   for (const width of [1000, 320]) {
     await page.setViewport({ width, height: 800 });
-    const shown = await shownIn(page);
-    assert.ok(shown?.hint && shown.buttonOfTheHint);
-    const { hint: box, buttonOfTheHint: button } = shown;
-    assert.ok(box.x >= 0 && box.x + box.width <= width, `${width} pixels`);
-    assert.equal(box.y + box.height, 800 - 16);
-    assert.ok(
-      button.x > box.x &&
-        button.y > box.y &&
-        button.x + button.width < box.x + box.width &&
-        button.y + button.height < box.y + box.height,
-    );
+    const { bar, boxOfTheHint } = await toolsIn(page);
+    assert.ok(bar && boxOfTheHint);
+    for (const { x, width: wide } of [bar, boxOfTheHint])
+      assert.ok(x >= 0 && x + wide <= width, `${width} pixels`);
+    assert.equal(bar.y + bar.height, 800 - 16);
+    assert.ok(boxOfTheHint.y + boxOfTheHint.height < bar.y);
   }
 });
 
@@ -516,36 +579,31 @@ test("picking: The hint while the server works", async () => {
   const page = await openAndSend(running);
   await untilTold(page, { act: "그만 기다리기" });
   await page.keyboard.press("Escape");
-  await untilTheHintSays(page, "서버가 작업하는 중이에요. Esc를 누르면 꺼져요");
+  await untilTheHintSays(page, "서버가 작업하는 중이에요");
   const chat = await openTheChat(running, page);
   assert.equal(await chat.$eval("h1", (title) => title.textContent), "채팅");
 });
 
+const partAtTheFoot = pageOf(
+  '<p id="part">part</p>',
+  "p { position: absolute; bottom: 0; margin: 0; width: 100%; height: 160px }",
+);
+
 test("picking: The pointer over the button of the hint", async () => {
-  const page = await openWithPebbleOn(
-    pageOf(
-      '<p id="part">part</p>',
-      "p { position: absolute; bottom: 0; margin: 0; width: 100%; height: 60px }",
-    ),
-  );
-  const button = (await shownIn(page))?.buttonOfTheHint;
+  using shop = await openWithADraft(running, draft(), partAtTheFoot);
+  const { page } = shop;
+  const button = await (await buttonOfPebble(page, "허용")).boundingBox();
   assert.ok(button);
   await page.mouse.move(20, 780);
   await assertOutlined(page, "#part");
   const { x, y } = middleOf(button);
   await page.mouse.move(x, y);
-  await untilDrawn(page);
-  assert.equal((await shownIn(page))?.pointed, null);
+  assert.equal((await toolsIn(page)).isPointed, false);
 });
 
 test("picking: A part under the hint", async () => {
-  const page = await openWithPebbleOn(
-    pageOf(
-      '<p id="part">part</p>',
-      "p { position: absolute; bottom: 0; margin: 0; width: 100%; height: 60px }",
-    ),
-  );
-  const box = (await shownIn(page))?.hint;
+  const page = await openWithPebbleOn(partAtTheFoot);
+  const box = (await toolsIn(page)).boxOfTheHint;
   assert.ok(box);
   const { x, y } = middleOf(box);
   await page.mouse.click(x, y);

@@ -12,7 +12,7 @@ import {
   openWithAChat,
   placesInTheLog,
   pressInTheChat,
-  pressInTheHint,
+  pressForTheChat,
   sendInTheChat,
   shownInTheChat,
   theChatBeside,
@@ -21,6 +21,16 @@ import {
   writeInTheChat,
 } from "pebble/test/chat-of-pebble";
 import { contrastOf, isLight } from "pebble/test/contrast";
+import {
+  change as changeOf,
+  changing,
+  draft,
+  openWithADraft,
+  redPart,
+  talk,
+  turn,
+  wordsWithADraft,
+} from "pebble/test/draft-of-a-server";
 import {
   connect,
   connectIn,
@@ -37,6 +47,8 @@ import {
   holdsPebble,
   listeningTo,
   pageOf,
+  buttonOfPebble,
+  pressInPebble,
   pressTheActionIn,
   pressTheButton,
   shownIn,
@@ -68,6 +80,7 @@ import {
   writing,
 } from "pebble/test/server-for-pebble";
 import type { Reply } from "pebble/test/server-for-pebble";
+import { untilThePinsAre } from "pebble/test/what-stands-on-the-page";
 import type { Page } from "puppeteer-core";
 
 let running: BrowserWithPebble;
@@ -170,7 +183,7 @@ test("chat: The button of the hint", async () => {
 test("chat: The button is pressed again", async () => {
   const { page, chat } = await openWithAChat(running);
   await writeInTheChat(chat, "words");
-  await pressInTheHint(page);
+  await pressForTheChat(page);
   await pause(500);
   await untilTheChatShows(chat, { written: "words" });
   assert.equal(await visibilityOf(chat), "visible");
@@ -180,6 +193,7 @@ test("chat: No pointer", async () => {
   using _ = await startAndConnect(saying("line\n".repeat(100)));
   const page = await running.open(pageOf('<a href="/elsewhere">link</a>'));
   await pressTheActionIn(page, running.extension);
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
@@ -347,23 +361,62 @@ test("chat: Two tabs", async () => {
 });
 
 test("chat: What outlives the browser", async () => {
-  using server = await startAndConnect(saying("text"));
-  const { chat } = await openWithAChat(running);
+  const kept = draft([changeOf([redPart])], { talks: [talk()] });
+  using shop = await openWithADraft(running, kept);
+  const { server, page } = shop;
+  await pressInPebble(page, "닫기");
+  server.answers(changing(draft([], { revision: 2 }), { text: "text" }));
+  const chat = await openTheChat(running, page);
   await sendInTheChat(chat, "words");
   await untilTheChatTells(chat, [{ text: "text" }]);
   await writeInTheChat(chat, "more");
-  const kept = await chat.evaluate(async () => ({
+  const outliving = await chat.evaluate(async () => ({
     local: await chrome.storage.local.get(null),
     sync: await chrome.storage.sync.get(null),
     page: localStorage.length,
     databases: await indexedDB.databases(),
   }));
-  assert.deepEqual(kept, {
-    local: { server: server.address },
+  assert.deepEqual(outliving, {
+    local: {
+      server: server.address,
+      "asked for the access to": [running.shop],
+    },
     sync: {},
     page: 0,
     databases: [],
   });
+});
+
+test("chat: Two parts and the page with a draft", async () => {
+  using shop = await openWithADraft(running, draft());
+  const { server, page } = shop;
+  let revision = 1;
+  const talks = new Array<unknown>();
+  server.answers((response, received) => {
+    const { conversation, words, place } = wordsWithADraft.parse(received.body);
+    revision += 1;
+    if (place !== undefined)
+      talks.push(talk({ conversation, place, turns: [turn(words)] }));
+    changing(draft([], { revision, talks }), { text: `to ${words}` })(response);
+  });
+  await click(page, "#part");
+  await page.keyboard.type("one");
+  await pressTheButton(page);
+  await untilTold(page, { text: "to one" });
+  await click(page, "#other");
+  await page.keyboard.type("two");
+  await pressTheButton(page);
+  await untilTold(page, { text: "to two" });
+  const chat = await openTheChat(running, page);
+  await sendInTheChat(chat, "three");
+  await untilTheChatTells(chat, [
+    { words: "one", text: "to one" },
+    { words: "two", text: "to two" },
+    { words: "three", text: "to three" },
+  ]);
+  await pressInTheChat(chat, "새 대화");
+  await untilTheChatTells(chat, []);
+  await untilThePinsAre(page, ["문단: one", "문단: two"]);
 });
 
 test("chat: Words while the server works", async () => {
@@ -1285,7 +1338,7 @@ test("chat: The hint of a pebble that was removed", async () => {
     const page = await removed.open(twoParts);
     await pressTheActionIn(page, removed.extension);
     await removed.browser.uninstallExtension(removed.extension.id);
-    await pressInTheHint(page);
+    await pressForTheChat(page);
     await untilTheHintSays(
       page,
       "pebble이 바뀌었어요. 페이지를 새로고침해 주세요",
@@ -1296,6 +1349,9 @@ test("chat: The hint of a pebble that was removed", async () => {
         .some((target) => target.url().includes("chat.html")),
       false,
     );
+    const again = await buttonOfPebble(page, "새로고침");
+    await Promise.all([page.waitForNavigation(), again.click()]);
+    assert.equal(await holdsPebble(page), false);
   } finally {
     await removed.close();
   }

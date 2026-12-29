@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { after, before, test } from "node:test";
 
 import { offering, openings } from "pebble/test/asking-with-an-offer";
-import {
-  repository,
-  startABrowserWithPebble,
-} from "pebble/test/browser-with-pebble";
+import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import {
   openTheChat,
@@ -17,6 +12,11 @@ import {
   untilTheChatTells,
   writeInTheChat,
 } from "pebble/test/chat-of-pebble";
+import {
+  examplesOf,
+  fieldsOf,
+  theDocument,
+} from "pebble/test/examples-of-the-document";
 import { connect } from "pebble/test/options-of-pebble";
 import {
   click,
@@ -82,37 +82,6 @@ const exampleOfAnAnswer = z.object({
     .default({ label: "", text: "" }),
 });
 
-const anyFields = z.looseObject({});
-
-function theDocument() {
-  return readFileSync(join(repository, "docs/protocol.md"), "utf8");
-}
-
-function examplesOf(kind: string, address: string) {
-  const blocks = theDocument().matchAll(
-    /^```json (?<named>\w+)\n(?<body>.+?)^```$/gmsu,
-  );
-  return Array.from(blocks, ({ groups }) => groups)
-    .filter((block) => block?.named === kind)
-    .map((block) =>
-      anyFields.parse(
-        JSON.parse(
-          (block?.body ?? "").replace("https://example.com/", `${address}/`),
-        ),
-      ),
-    );
-}
-
-function fieldsOf(value: unknown) {
-  const { part, ...others } = z
-    .looseObject({ part: anyFields.optional() })
-    .parse(value);
-  return {
-    fields: Object.keys(others).toSorted(),
-    fieldsOfThePart: part && Object.keys(part).toSorted(),
-  };
-}
-
 test("protocol: The examples of the document", async () => {
   using server = await startAServer();
   await connect(running, server.address);
@@ -169,11 +138,16 @@ test("protocol: The examples of the document", async () => {
 test("protocol: The version of the document", () => {
   const document = theDocument();
   const [, versions = ""] = document.split("\n## The versions\n");
-  assert.match(document, /^This is version 1\.1\./mu);
-  for (const named of ["A pebble of 1.0", "A server of 1.0"])
-    assert.ok(versions.includes(named), named);
-  for (const added of ["`see`", "`offer`", "`accepts`"])
+  assert.match(document, /^This is version 1\.2\./mu);
+  for (const version of ["1.0", "1.1", "1.2"])
+    for (const side of ["A pebble", "A server"])
+      assert.ok(versions.includes(`${side} of ${version}`), side + version);
+  for (const added of ["`see`", "`offer`", "`accepts`", "`kept`", "`seen`"])
     assert.ok(versions.includes(added), added);
+  const [, drawing = ""] = document.split("\n### A drawing and a picture\n");
+  assert.match(drawing, /pebble does not send them yet/u);
+  for (const field of ["`drawing.lines`", "`picture`"])
+    assert.ok(drawing.includes(field), field);
 });
 
 test("protocol: Words about two pages", async () => {

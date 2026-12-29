@@ -88,6 +88,14 @@ const press = z.strictObject({
   accepts: z.string(),
 });
 
+const pathsAboutTheDraft = new Set([
+  "/pebble/v1/kept",
+  "/pebble/v1/changes/undo",
+  "/pebble/v1/talks/settle",
+]);
+
+const keepsNoDraft = answering("no draft", 404);
+
 const pathOfTheProtocol = "/pebble";
 const pathOfTheRequests = "/pebble/v1/requests";
 
@@ -101,8 +109,21 @@ function isAPress({ body }: Received) {
 
 export async function startAServer() {
   const received = new Array<Received>();
+  const receivedAboutTheDraft = new Array<Received>();
   const visited = new Array<string>();
   let replies = new Array<Reply>();
+  let repliesAboutTheDraft = new Array<Reply>();
+
+  const nextReplyTo = (path: string) => {
+    if (!pathsAboutTheDraft.has(path)) {
+      const [reply = silent, ...others] = replies;
+      if (others.length > 0) replies = others;
+      return reply;
+    }
+    const [reply = keepsNoDraft, ...others] = repliesAboutTheDraft;
+    if (others.length > 0) repliesAboutTheDraft = others;
+    return reply;
+  };
 
   const server = createServer(async (request, response) => {
     const { method, url: path = "/", headers } = request;
@@ -125,13 +146,12 @@ export async function startAServer() {
       body: JSON.parse(body === "" ? "null" : body),
       at,
     } satisfies Received;
-    const kept = received[received.push(each) - 1];
+    const all = pathsAboutTheDraft.has(path) ? receivedAboutTheDraft : received;
+    const kept = all[all.push(each) - 1];
     response.on("finish", () => {
       if (kept !== undefined) kept.answeredAt = performance.now();
     });
-    const [reply = silent, ...others] = replies;
-    if (others.length > 0) replies = others;
-    await reply(response, each);
+    await nextReplyTo(path)(response, each);
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -146,8 +166,12 @@ export async function startAServer() {
     received,
     visited,
     cookie,
+    receivedAboutTheDraft,
     answers(...next: Reply[]) {
       replies = next;
+    },
+    answersAboutTheDraft(...next: Reply[]) {
+      repliesAboutTheDraft = next;
     },
     sendings: () =>
       received

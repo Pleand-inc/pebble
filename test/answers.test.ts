@@ -2,13 +2,23 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 
+import { sendFromTheTooltip } from "pebble/test/asking-with-an-offer";
 import { startABrowserWithPebble } from "pebble/test/browser-with-pebble";
 import type { BrowserWithPebble } from "pebble/test/browser-with-pebble";
 import {
+  openTheChat,
   openWithAChat,
   sendInTheChat,
   untilTheChatTells,
 } from "pebble/test/chat-of-pebble";
+import {
+  change as changeOf,
+  changing,
+  draft,
+  openWithADraft,
+  red,
+  redPart,
+} from "pebble/test/draft-of-a-server";
 import { connect, connectIn, disconnect } from "pebble/test/options-of-pebble";
 import {
   assertPicked,
@@ -49,6 +59,12 @@ import {
   writing,
 } from "pebble/test/server-for-pebble";
 import type { Reply, ServerForPebble } from "pebble/test/server-for-pebble";
+import {
+  inTheChat,
+  inTheTooltip,
+  untilShown,
+} from "pebble/test/what-is-offered";
+import { untilItLooks } from "pebble/test/what-stands-on-the-page";
 import type { Page } from "puppeteer-core";
 
 let running: BrowserWithPebble;
@@ -75,8 +91,10 @@ const withoutAccess = "서버 접근이 꺼져 있어요";
 const disconnected = "보낸 서버와 연결이 끊겨서 더 확인하지 못해요";
 const replaced = "pebble이 바뀌었어요. 페이지를 새로고침해 주세요";
 
-const hintToPoint = "바꿀 곳을 눌러 주세요. Esc를 누르면 꺼져요";
-const hintToWait = "서버가 작업하는 중이에요. Esc를 누르면 꺼져요";
+const late = "서버가 제때 답하지 않았어요. 잠시 뒤에 다시 보내 주세요";
+
+const hintToPoint = "바꿀 곳을 눌러 주세요";
+const hintToWait = "서버가 작업하는 중이에요";
 const hintOfAnEnd = "보낸 결과가 나왔어요. 아무 곳이나 누르면 보여요";
 
 const nothingTold = {
@@ -367,6 +385,63 @@ test("answers: A server that never ends", async () => {
   assert.notEqual(second.id, first?.id);
 });
 
+const drawn = "바꿨어요";
+
+test("answers: A draft with the answer", async () => {
+  using shop = await openWithADraft(running, draft());
+  const { server, page } = shop;
+  const kept = draft([changeOf([redPart])], { revision: 2 });
+  const elsewhere = `${server.address}/preview` as const;
+  server.answers(
+    changing(kept, { text: "first", see: page.url() }),
+    changing(kept, { text: "second", see: elsewhere }),
+  );
+  await sendFromTheTooltip(page);
+  const ofTheFirst = {
+    sentence: drawn,
+    text: "first",
+    host: "",
+    seeing: "",
+  };
+  await untilShown(inTheTooltip(page), { ...ofTheFirst, acts: "보내기" });
+  assert.equal((await toldIn(page)).words, "");
+  const chat = await openTheChat(running, page);
+  await sendInTheChat(chat, "more");
+  const assertInTheChat = async () => {
+    await untilShown(inTheChat(chat, 0), { ...ofTheFirst, acts: "" });
+    await untilShown(inTheChat(chat, 1), {
+      sentence: drawn,
+      text: "second",
+      acts: "",
+      seeing: "새 탭에서 보기",
+    });
+  };
+  await assertInTheChat();
+  await page.goto(running.addressOf(twoParts));
+  await pause(500);
+  await assertInTheChat();
+});
+
+test("answers: A draft of another shape", async () => {
+  using shop = await openWithADraft(running, draft([changeOf([redPart])]));
+  const { server, page } = shop;
+  await untilItLooks(page, "#part", { color: red });
+  const kept = { revision: 2, changes: "none", talks: [] };
+  server.answers(
+    answering({ kind: "said", text: "first", kept }),
+    changing(kept, { text: "second" }),
+  );
+  const unreadableDraft = "서버가 보낸 변경을 읽지 못했어요";
+  await sendFromTheTooltip(page);
+  await untilTold(page, { sentence: said, text: "first" });
+  await untilTheHintSays(page, unreadableDraft);
+  await writeInTheField(page, "more");
+  await pressTheButton(page);
+  await untilTold(page, { sentence: drawn, text: "second", act: "보내기" });
+  await untilTheHintSays(page, unreadableDraft);
+  await untilItLooks(page, "#part", { color: red });
+});
+
 test("answers: Escape while the server works", async () => {
   using server = await startAndConnect(working);
   const page = await openAndSend(running);
@@ -579,7 +654,7 @@ test("answers: A server that does not answer", async () => {
   await pause(at + 19_000 - performance.now());
   assert.equal((await toldIn(page)).sentence, sending);
   await untilTold(page, {
-    sentence: unreachable,
+    sentence: late,
     words: "words",
     act: "보내기",
     isWaiting: false,
