@@ -39,7 +39,7 @@ The id of the extension is `ghokpeoahgbjhdfhkehgmcejhlfcobbi` wherever the folde
 pnpm run check
 ```
 
-It runs every check. It needs Rust, and it downloads the Chrome that the tests start into `~/.cache/puppeteer`.
+It runs every check. It downloads the release of `spec-units` that `released-tools.json` names into the cache folder of the user, and the Chrome that the tests start into `~/.cache/puppeteer`.
 
 ## Licence
 
