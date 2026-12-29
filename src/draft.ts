@@ -76,7 +76,7 @@ const change = z.object({
   name: orNone(z.string()),
   by: orNone(z.string()),
   states: z.array(z.unknown()),
-  merged: z.unknown(),
+  merged: z.optional(z.unknown()),
 });
 
 export type Change = z.infer<typeof change>;

@@ -49,7 +49,7 @@ export function copyOfThePage({ places, written, ofPebble }: Drawn) {
     return twin;
   };
 
-  copy.replaceChildren(copyOf(document.documentElement));
+  copy.documentElement.replaceWith(copyOf(document.documentElement));
   return {
     find: (selector) =>
       [...copy.querySelectorAll(selector)].flatMap(

@@ -59,7 +59,19 @@ function classesOf(element: Element) {
   );
 }
 
-export function selectorsThatAlsoTake(element: Element) {
+function countBeside(
+  element: Element,
+  selector: string,
+  ofPebble: Element | undefined,
+) {
+  const isTakenToo =
+    ofPebble?.ownerDocument === element.ownerDocument &&
+    ofPebble.isConnected &&
+    ofPebble.matches(selector);
+  return howMany.of(countIn(element, selector) - (isTakenToo ? 1 : 0));
+}
+
+export function selectorsThatAlsoTake(element: Element, ofPebble?: Element) {
   const own = classesOf(element).map((name) => `.${CSS.escape(name)}` as const);
   const [ofItself = element.localName] = own;
   const [ofTheOneAbove] = withItsAncestors(element).slice(1).flatMap(classesOf);
@@ -74,6 +86,6 @@ export function selectorsThatAlsoTake(element: Element) {
   return Object.fromEntries(
     [...selectors]
       .slice(0, mostSelectors)
-      .map((selector) => [selector, howMany.of(countIn(element, selector))]),
+      .map((selector) => [selector, countBeside(element, selector, ofPebble)]),
   );
 }

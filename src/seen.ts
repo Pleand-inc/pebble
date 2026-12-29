@@ -132,7 +132,10 @@ function numberOfTheOneAbove(element: Element, elements: readonly Element[]) {
   return index === -1 ? undefined : index + 1;
 }
 
-function seenElements(elements: readonly Element[], { original }: PageToRead) {
+function seenElements(
+  elements: readonly Element[],
+  { original, ofPebble }: PageToRead,
+) {
   return elements.map((element, index) => {
     const twin = original.twinOf(element);
     return {
@@ -142,7 +145,7 @@ function seenElements(elements: readonly Element[], { original }: PageToRead) {
       tag: element.localName,
       text: cut(textThatIsSeenIn(element), longestText),
       looks: looksOf(element),
-      alike: selectorsThatAlsoTake(twin),
+      alike: selectorsThatAlsoTake(twin, ofPebble),
     };
   });
 }
